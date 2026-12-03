@@ -40,13 +40,13 @@ run = 'python3 scripts/fakechrome.py "$(mktemp -d)"'
 
 [tasks.fmt]
 description = "Format Go source (goimports)"
-run = "goimports -local github.com/hk9890/chromectl -w embed.go cmd internal"
+run = "goimports -local github.com/hk9890/chromectl -w embed.go embed_test.go cmd internal"
 
 [tasks."fmt:check"]
 description = "Fail if any file is not formatted"
 run = """
 # 2>&1 folds goimports' own diagnostics into $OUT so a broken run cannot pass.
-OUT=$(goimports -local github.com/hk9890/chromectl -l embed.go cmd internal 2>&1) || { echo "goimports failed:"; echo "$OUT"; exit 1; }
+OUT=$(goimports -local github.com/hk9890/chromectl -l embed.go embed_test.go cmd internal 2>&1) || { echo "goimports failed:"; echo "$OUT"; exit 1; }
 if [ -n "$OUT" ]; then echo "unformatted:"; echo "$OUT"; exit 1; fi
 """
 

@@ -2,6 +2,7 @@ package chromectl
 
 import (
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/hk9890/chromectl/internal/proto"
@@ -31,13 +32,17 @@ func TestTheExtensionImplementsEveryCommandGoSends(t *testing.T) {
 	}
 	for _, cmd := range sentCommands {
 		if !implemented[cmd] {
-			t.Errorf("Go sends %q, but `commands` in extension/background.js has no such key; see docs/CODING.md \"Two files must agree\"", cmd)
+			t.Errorf("Go sends %q, but `commands` in extension/background.js has no key in the form `  async name(` or `  async \"name\"(`; see docs/CODING.md \"Two files must agree\"", cmd)
 		}
 	}
 }
 
 func TestTheExtensionConnectsToTheHostName(t *testing.T) {
-	m := regexp.MustCompile(`\nconst HOST = "([^"]*)";`).FindStringSubmatch(backgroundJS(t))
+	src := backgroundJS(t)
+	if !strings.Contains(src, "chrome.runtime.connectNative(HOST)") {
+		t.Error("extension/background.js connects with something other than connectNative(HOST)")
+	}
+	m := regexp.MustCompile(`\nconst HOST = "([^"]*)";`).FindStringSubmatch(src)
 	if m == nil {
 		t.Fatal(`no const HOST = "..."; in extension/background.js`)
 	}
