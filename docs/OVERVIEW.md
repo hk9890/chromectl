@@ -13,8 +13,7 @@ chromectl tab list ──unix socket──▶ chromectl host ◀──stdin/stdo
                     one socket per host
 ```
 
-Every profile that loads the extension starts its own host. The reason for a
-choice is in a record under [decisions/](decisions/).
+Every profile that loads the extension starts its own host.
 
 ## Layout
 
@@ -54,4 +53,4 @@ rg -n 'json:"' internal/proto/proto.go                # every field on the wire
   a command its user configures, and has no adapter for it.
 - wctl (<https://github.com/carlo9890/gnome-window-control>) owns window
   management
-  ([decision 0012](decisions/0012-chromectl-manages-no-window-beyond-the-focus-a-raised-tab-needs.md)).
+  ([decision 0013](decisions/0013-chromectl-manages-no-window-beyond-the-focus-a-raised-tab-needs.md)).

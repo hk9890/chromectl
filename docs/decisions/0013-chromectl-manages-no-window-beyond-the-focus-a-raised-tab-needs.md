@@ -1,4 +1,4 @@
-# 0012: chromectl manages no window beyond the focus a raised tab needs
+# 0013: chromectl manages no window beyond the focus a raised tab needs
 
 A window is a place to open a tab into, and raising a tab focuses its window, because a tab that
 is active in an unfocused window is not raised. chromectl has no other window command.
