@@ -8,7 +8,7 @@
 | The built binary on real pipes | Python 3 | `scripts/fakechrome.py` | `mise run drive` |
 | Real Chrome | the user's browser and display | none automated | by hand, [RUNNING.md](RUNNING.md) |
 
-The fake extension in `hostd_test.go` plays Chrome's side of the pipe: it reads
+The fake extension in `internal/hostd/hostd_test.go` plays Chrome's side of the pipe: it reads
 framed requests and answers with the same `seq`. It is the pattern for any new
 command: one test per command, asserting what the extension received and what
 the client got back. It answers `identify` first; the host opens no socket
@@ -18,8 +18,8 @@ Give a test that starts a host a directory from `os.MkdirTemp("", "cc")`, not
 `t.TempDir()`: a host's socket name is long, and a Unix socket path holds 108
 bytes.
 
-Start every test that calls `install` with `isolate(t)` from `install_test.go`.
-It points `HOME` and the XDG directories at temporary directories, so the test
+Start every test that calls `install` with `isolate(t)` from
+`cmd/chromectl/install_test.go`. It points `HOME` and the XDG directories at temporary directories, so the test
 cannot overwrite the manifest of the user's real Chrome.
 
 ## Gate
@@ -27,11 +27,12 @@ cannot overwrite the manifest of the user's real Chrome.
 `mise run quality` is the bar for "green"; a plain `go test` is not. Its steps
 are the `depends` of `[tasks.quality]` in `.mise.toml`.
 
-Put `CGO_ENABLED=1` in front of a direct `go test -race`: `.mise.toml` sets
-`CGO_ENABLED=0`, and the race detector needs cgo.
-
 CI runs the same checks on every push in `.github/workflows/ci.yml`, plus
 `mise run vuln`, which needs the network, and `mise run drive`.
+
+For a race run outside the gate, use `mise run test:race`, or put
+`CGO_ENABLED=1` directly in front of `go test -race`: `.mise.toml` sets
+`CGO_ENABLED=0`, and the race detector needs cgo.
 
 ## Before reporting a change as green
 

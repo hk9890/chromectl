@@ -13,10 +13,14 @@ disagree.
 mise run drive
 ```
 
-- Check the last line: `PASS`. A `FAIL:` line names the check that failed, and
-  the exit code is 1.
-- `scripts/fakechrome.py` is the list of what the drive checks. To script a
-  different answer, change `extension()`, `cases` and `REQUESTS` together.
+- Exit code 0 is a pass, and `PASS` is the last line the script prints. On a
+  failure the exit code is 1; the `$ chromectl ...` line above `FAIL:` is the
+  call that failed, with its result.
+- The task gives the script a fresh `XDG_RUNTIME_DIR`, so the CLI does not also
+  reach the hosts of a running Chrome. Never run the script against the real
+  one.
+- `scripts/fakechrome.py` is the list of what the drive checks. To drive a
+  different case, change `extension()`, `cases` and `REQUESTS` together.
 
 ## Live: the user's Chrome
 
