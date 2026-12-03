@@ -2,10 +2,27 @@
 # Prints the CHANGELOG.md section for one version, for use as release notes.
 # Exits 1 when the section is missing, so a release without an entry fails
 # before it publishes.
+#
+# GitHub shows a release text with a line break at each newline, so each
+# paragraph and each list item goes out as one line. A code block, and a line
+# that starts a list item, a heading or a table row, stays as it is.
 set -eu
 
 version="${1:?usage: scripts/release-notes vX.Y.Z}"
-notes=$(awk -v h="## $version" '$0 == h {p = 1; next} /^## / {p = 0} p' CHANGELOG.md)
+notes=$(awk -v h="## $version" '
+	function flush() { if (text != "") print text; text = "" }
+	$0 == h { p = 1; next }
+	/^## / { p = 0 }
+	!p { next }
+	/^[ \t]*```/ { flush(); print; code = !code; next }
+	code { print; next }
+	/^[ \t]*$/ { flush(); print; next }
+	/^[ \t]*([-*+]|[0-9]+\.)[ \t]/ { flush(); text = $0; next }
+	/^[ \t]*[#|]/ { flush(); print; next }
+	text == "" { text = $0; next }
+	{ sub(/^[ \t]+/, ""); text = text " " $0 }
+	END { flush() }
+' CHANGELOG.md)
 if [ -z "$notes" ]; then
 	echo "CHANGELOG.md has no section '## $version'" >&2
 	exit 1
