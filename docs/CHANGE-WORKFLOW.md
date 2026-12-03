@@ -27,7 +27,8 @@ Call the Skill tool with `commit-commands:commit` for the standard flow.
 
 - Subject is `type(scope): <the behaviour after the change>`, type one of
   `feat`, `fix`, `docs`, `chore`. The squash merge makes the PR title the
-  subject on `main`, and `.github/workflows/pr-title.yml` checks it there. E.g.
+  subject on `main`; `.github/workflows/pr-title.yml` checks the title, so
+  merge with the subject it proposes. E.g.
   `fix(host): a reply for an unknown seq is logged, not fatal`.
 - The body says why, in prose.
 - No emojis, in commit messages, PR titles, or PR bodies.

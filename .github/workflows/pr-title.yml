@@ -19,7 +19,7 @@ jobs:
         env:
           TITLE: ${{ github.event.pull_request.title }}
         run: |
-          if ! printf '%s' "$TITLE" | grep -Eq '^(feat|fix|docs|chore)\([a-z-]+\): '; then
+          if ! printf '%s' "$TITLE" | grep -Eq '^(feat|fix|docs|chore)\([a-z0-9._-]+\): '; then
             echo "PR title: $TITLE" >&2
             echo 'docs/CHANGE-WORKFLOW.md, Commits: the subject is type(scope): <the behaviour after the change>, type one of feat, fix, docs, chore' >&2
             exit 1

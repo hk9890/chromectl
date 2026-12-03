@@ -190,6 +190,8 @@ func tabCommand(act string, args []string) error {
 		req.Cmd = proto.CmdActivate
 	case "close":
 		req.Cmd = proto.CmdClose
+	default:
+		return unknownAction("tab", act)
 	}
 	_, err := callTab(f.Arg(0), req, nil)
 	return err
