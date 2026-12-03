@@ -13,9 +13,7 @@ disagree.
 mise run drive
 ```
 
-- Exit code 0 is a pass, and `PASS` is the last line the script prints. On a
-  failure the exit code is 1; the `$ chromectl ...` line above `FAIL:` is the
-  call that failed, with its result.
+- [TESTING.md](TESTING.md) says how to read a pass and a failure.
 - The task gives the script a fresh `XDG_RUNTIME_DIR`, so the CLI does not also
   reach the hosts of a running Chrome. Never run the script against the real
   one.

@@ -30,6 +30,10 @@ are the `depends` of `[tasks.quality]` in `.mise.toml`.
 CI runs the same checks on every push in `.github/workflows/ci.yml`, plus
 `mise run vuln`, which needs the network, and `mise run drive`.
 
+`mise run drive` passes with exit code 0, and `PASS` is the last line the
+script prints. On a failure the exit code is 1; the `$ chromectl ...` line
+above `FAIL:` is the call that failed, with its result.
+
 For a race run outside the gate, use `mise run test:race`, or put
 `CGO_ENABLED=1` directly in front of `go test -race`: `.mise.toml` sets
 `CGO_ENABLED=0`, and the race detector needs cgo.
