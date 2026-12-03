@@ -45,8 +45,8 @@ For a race run outside the gate, use `mise run test:race`, or put
   `.mise.toml` or `scripts/fakechrome.py`; it is the only layer that runs the
   real binary.
 - A change to `extension/background.js` has been loaded into a real Chrome and
-  `chromectl tab list` answered, or the report says it was not. The Go tests cannot
-  see the JavaScript.
+  `chromectl tab list` answered, or the report says it was not. The Go tests
+  check only the command names and `HOST` in it; they run none of it.
 - A command the change adds or alters in `extension/background.js` has run
   once against that Chrome, on tabs the user confirmed, through each branch it
   has, or the report says which did not; `tab list` answering does not reach it.

@@ -33,8 +33,9 @@ framing and Chrome drops the host. Log to stderr, via `log`, and nothing else.
    reads.
 3. Add the action to the `actions` map and a `case act ==` to the object's
    function (`tab` or `group`) in `cmd/chromectl/main.go`, and its handler to
-   `cmd/chromectl/tabs.go`. Read a tab or window id with `parseID`, and route
-   the call to the host it names with `hostFor`.
+   `cmd/chromectl/tabs.go`, its line to `usage` in `main.go`, and its line to
+   the command list in `README.md`. Read a tab or window id with `parseID`,
+   and route the call to the host it names with `hostFor`.
 4. Add a case to `internal/hostd/hostd_test.go` with the fake extension.
 
 Use only the permissions `extension/manifest.json` asks for. A command that

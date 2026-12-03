@@ -77,8 +77,9 @@ substrate runs headless; the other is the user's live browser.
 ### Tasks
 
 **MUST call the Skill tool with `tasks:tasks-core` before any work on a
-taskmgr issue: filing, picking, editing or closing one.** The store is
-central (`chromectl`).
+taskmgr issue: filing, picking, editing or closing one.** It owns the taskmgr
+commands and how an issue body is written; the store is central
+(`chromectl`).
 
 ### Writing project docs
 

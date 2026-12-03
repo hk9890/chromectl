@@ -158,6 +158,7 @@ func group(args []string) error {
 // host runs the native messaging host for the browser that started it, its
 // parent.
 func host() error {
+	log.SetPrefix("chromectl host: ")
 	// Without this, a write to Chrome's closed stdout kills the process
 	// before Run can tell its callers that Chrome went away.
 	signal.Ignore(syscall.SIGPIPE)
