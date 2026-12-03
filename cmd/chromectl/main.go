@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -83,7 +84,10 @@ func main() {
 	case "install":
 		err = install(os.Stdout, args)
 	case "host":
-		err = host()
+		if err := host(); err != nil {
+			log.Print(err)
+			os.Exit(exitCode(err))
+		}
 	case "version", "--version":
 		fmt.Println("chromectl", build.Line())
 	case "-h", "--help", "help":
@@ -155,6 +159,7 @@ func group(args []string) error {
 // host runs the native messaging host for the browser that started it, its
 // parent.
 func host() error {
+	log.SetPrefix("chromectl host: ")
 	// Without this, a write to Chrome's closed stdout kills the process
 	// before Run can tell its callers that Chrome went away.
 	signal.Ignore(syscall.SIGPIPE)

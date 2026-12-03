@@ -58,7 +58,7 @@ func Run(fromChrome io.Reader, toChrome io.Writer, dir string, self Self) error 
 	}()
 
 	var id proto.Identity
-	a, _ := h.ask(nil, nil, proto.Request{Cmd: "identify"})
+	a, _ := h.ask(nil, nil, proto.Request{Cmd: proto.CmdIdentify})
 	if a.gone != nil {
 		return chromeEnded(<-readErr)
 	}

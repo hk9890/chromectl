@@ -18,6 +18,20 @@ type Request struct {
 	Title string `json:"title,omitempty"`
 }
 
+// The commands the extension implements, as Request.Cmd carries them. Every
+// Cmd constant must be a key of commands in extension/background.js;
+// embed_test.go checks it.
+const (
+	CmdIdentify      = "identify"
+	CmdList          = "list"
+	CmdActivate      = "activate"
+	CmdOpen          = "open"
+	CmdClose         = "close"
+	CmdGroups        = "groups"
+	CmdActivateGroup = "activate-group"
+	CmdAddToGroup    = "add-to-group"
+)
+
 // Reply carries the command's result, or the reason it failed.
 type Reply struct {
 	Seq    uint64          `json:"seq"`

@@ -156,7 +156,7 @@ func staleReason(hs []client.Host) error {
 		if h.Profile != "" {
 			continue
 		}
-		if err := client.Call(h.Path, proto.Request{Cmd: "list"}, nil); err != nil && !errors.Is(err, client.ErrNoHost) {
+		if err := client.Call(h.Path, proto.Request{Cmd: proto.CmdList}, nil); err != nil && !errors.Is(err, client.ErrNoHost) {
 			return err
 		}
 	}
@@ -175,16 +175,25 @@ func callProfile(hs []client.Host, profile string, req proto.Request, out any) e
 	return noHostFor(profile)
 }
 
-// tabCommand sends cmd, activate or close, for the one tab args name.
-func tabCommand(cmd string, args []string) error {
-	f := newFlags("tab "+cmd, false)
+// tabCommand runs the action act, activate or close, on the one tab args name.
+func tabCommand(act string, args []string) error {
+	f := newFlags("tab "+act, false)
 	if err := f.parse(args); err != nil {
 		return err
 	}
 	if f.NArg() != 1 {
-		return badUsage("tab %s takes exactly one tab id", cmd)
+		return badUsage("tab %s takes exactly one tab id", act)
 	}
-	_, err := callTab(f.Arg(0), proto.Request{Cmd: cmd}, nil)
+	var req proto.Request
+	switch act {
+	case "activate":
+		req.Cmd = proto.CmdActivate
+	case "close":
+		req.Cmd = proto.CmdClose
+	default:
+		return unknownAction("tab", act)
+	}
+	_, err := callTab(f.Arg(0), req, nil)
 	return err
 }
 
@@ -257,7 +266,7 @@ func tabList(w io.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
-	answers, failures := askAll[[]proto.Tab](hs, proto.Request{Cmd: "list"})
+	answers, failures := askAll[[]proto.Tab](hs, proto.Request{Cmd: proto.CmdList})
 	if len(answers) == 0 && len(failures) == 0 {
 		return client.ErrNoHost
 	}
@@ -344,7 +353,7 @@ func groupList(w io.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
-	answers, failures := askAll[[]proto.Group](hs, proto.Request{Cmd: "groups"})
+	answers, failures := askAll[[]proto.Group](hs, proto.Request{Cmd: proto.CmdGroups})
 	if len(answers) == 0 && len(failures) == 0 {
 		return client.ErrNoHost
 	}
@@ -386,7 +395,7 @@ func groupActivate(w io.Writer, args []string) error {
 	if f.NArg() < 2 || f.NArg() > 3 {
 		return badUsage("group activate takes a title, a url and an optional window id")
 	}
-	req := proto.Request{Cmd: "activate-group", Title: f.Arg(0), URL: f.Arg(1)}
+	req := proto.Request{Cmd: proto.CmdActivateGroup, Title: f.Arg(0), URL: f.Arg(1)}
 	if req.Title == "" || req.URL == "" {
 		return badUsage("group activate needs a title and a url that are not empty")
 	}
@@ -403,7 +412,7 @@ func groupActivate(w io.Writer, args []string) error {
 		return err
 	}
 
-	answers, failures := askAll[[]proto.Group](hs, proto.Request{Cmd: "groups"})
+	answers, failures := askAll[[]proto.Group](hs, proto.Request{Cmd: proto.CmdGroups})
 	profile, latest := "", -1.0
 	for _, a := range answers {
 		for _, g := range a.result {
@@ -465,7 +474,7 @@ func tabOpen(w io.Writer, args []string) error {
 	if f.NArg() < 1 || f.NArg() > 2 {
 		return badUsage("tab open takes a url and an optional window id")
 	}
-	req := proto.Request{Cmd: "open", URL: f.Arg(0)}
+	req := proto.Request{Cmd: proto.CmdOpen, URL: f.Arg(0)}
 	var profile string
 	if f.NArg() == 2 {
 		p, window, err := parseID("window", f.Arg(1))
@@ -513,7 +522,7 @@ func groupAdd(w io.Writer, args []string) error {
 		return badUsage("group add needs a title that is not empty")
 	}
 	var grouped proto.Grouped
-	profile, err := callTab(f.Arg(1), proto.Request{Cmd: "add-to-group", Title: f.Arg(0)}, &grouped)
+	profile, err := callTab(f.Arg(1), proto.Request{Cmd: proto.CmdAddToGroup, Title: f.Arg(0)}, &grouped)
 	if err != nil {
 		return err
 	}
@@ -555,7 +564,7 @@ func onlyProfile(hs []client.Host, cmd string) (string, error) {
 		}
 		return "", client.ErrNoHost
 	}
-	answers, failures := askAll[[]proto.Tab](live, proto.Request{Cmd: "list"})
+	answers, failures := askAll[[]proto.Tab](live, proto.Request{Cmd: proto.CmdList})
 	if len(answers) == 1 && len(failures) == 0 {
 		return answers[0].host.Profile, nil
 	}
