@@ -30,6 +30,7 @@ Each Go package states what it does in its package comment.
 | `internal/build/` | The version the build stamps in. |
 | `extension/` | The MV3 extension. |
 | `scripts/fakechrome.py` | A scripted Chrome on the host's pipes, for `mise run drive`. |
+| `scripts/release-notes` | The `CHANGELOG.md` section of one version, as the release text. |
 
 ## Wire format
 

@@ -50,9 +50,9 @@ tests, and publishes with GoReleaser (`.goreleaser.yaml`).
 
 7. Verify: two archives, `_linux_x64` and `_linux_arm64`, each holding
    `chromectl` and `LICENSE`; two `.sbom.json`; `…_checksums.txt` with its
-   `.sig` and `.pem`; and a body that is the tag's `CHANGELOG.md` section. An
-   empty body is repaired with `gh release edit vX.Y.Z --notes-file`, no
-   re-dispatch.
+   `.sig` and `.pem`; and a body that is the output of
+   `scripts/release-notes vX.Y.Z`. An empty body is repaired with that output
+   and `gh release edit vX.Y.Z --notes-file`, no re-dispatch.
 
    ```bash
    gh release view vX.Y.Z --json assets,body -q '.body, (.assets[].name)'
@@ -92,3 +92,5 @@ The section is the release text on GitHub. Write it for the person who runs
 - No entry for a change with no visible effect: a refactor, a test, a doc fix.
 - A change that breaks an existing setup leads with **Action required** and
   names the fix, for example a reload of the extension card.
+- No indented code block, and no table row without a leading `|`:
+  `scripts/release-notes` joins their lines.
