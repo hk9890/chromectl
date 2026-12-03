@@ -74,7 +74,7 @@ func TestTheExtensionImplementsEveryCmdConstant(t *testing.T) {
 }
 
 func TestGoSendsCommandsOnlyThroughCmdConstants(t *testing.T) {
-	literal := regexp.MustCompile(`Cmd:\s*"`)
+	literal := regexp.MustCompile(`\bCmd\s*(:|=|==|!=)\s*"`)
 	for _, dir := range []string{"cmd", "internal"} {
 		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
