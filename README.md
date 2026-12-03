@@ -39,10 +39,13 @@ new group is created then too. It prints the tab's title, so a
 script can raise the window with its window manager; on GNOME Wayland, Chrome
 cannot raise its own window. A tab that was just created has not loaded, and
 its title is empty or the URL: read the title again with `tab list` until the
-window manager finds a window with it.
+window manager finds a window with it, and stop after a limit of your own.
+`group add` neither activates the tab nor focuses a window; run
+`tab activate` after it for both.
 
-Every command that talks to Chrome gives up after 5 seconds; `--timeout 2s`
-sets another limit. Exit codes: 1 an error from Chrome, 2 bad usage, 4 no reply
+Every call to Chrome gives up after 5 seconds; `--timeout 2s` sets another
+limit. `group activate` makes more than one call in sequence, each with the
+full limit. Exit codes: 1 an error from Chrome, 2 bad usage, 4 no reply
 in time (the command may still have taken effect), 5 Chrome or the extension
 is not running.
 

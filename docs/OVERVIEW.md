@@ -49,8 +49,8 @@ rg -n 'json:"' internal/proto/proto.go                # every field on the wire
 - Native messaging: <https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging>
 - Service worker lifetime: <https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle>
 - A caller execs the binary and reads its output; it never imports the
-  packages. revier (<https://github.com/hk9890/revier>) can run `chromectl` as
-  a command its user configures, and has no adapter for it.
+  packages, as from a command target of revier
+  (<https://github.com/hk9890/revier>).
 - wctl (<https://github.com/carlo9890/gnome-window-control>) owns window
   management
   ([decision 0013](decisions/0013-chromectl-manages-no-window-beyond-the-focus-a-raised-tab-needs.md)).

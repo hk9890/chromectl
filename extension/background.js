@@ -118,6 +118,8 @@ function groupTitled({ groups, members }, title, fits = () => true) {
 }
 
 // newGroup puts tab in a new group of its window and gives the group title.
+// No Chrome call creates a titled group at once: where the second call fails,
+// the untitled group stays and Chrome's error is the caller's.
 async function newGroup(tab, title) {
   const group = await chrome.tabs.group({ tabIds: [tab.id], createProperties: { windowId: tab.windowId } });
   await tabGroups().update(group, { title });
