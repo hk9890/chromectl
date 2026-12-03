@@ -15,8 +15,9 @@ in the message
 ([decision 0012](decisions/0012-the-cli-reads-an-unknown-command-as-an-extension-to-reload.md)).
 Change them in the same commit, and add the case to
 `internal/hostd/hostd_test.go`. `proto.HostName` and `HOST` in
-`background.js` are one name too. `embed_test.go` checks the command names
-and the host name; it sees no field.
+`background.js` are one name too. `embed_test.go` checks that every `Cmd`
+constant in `internal/proto/proto.go` is a key of `commands`, and the host
+name; it sees no field.
 
 ## The host owns stdout
 
@@ -27,14 +28,14 @@ framing and Chrome drops the host. Log to stderr, via `log`, and nothing else.
 ## Adding a command
 
 1. Add the async function to `commands` in `extension/background.js`.
-2. Add the fields it reads to `proto.Request`, flat, with the JSON name the
-   extension reads.
+2. Add its name as a `Cmd` constant in `internal/proto/proto.go`, and the
+   fields it reads to `proto.Request`, flat, with the JSON name the extension
+   reads.
 3. Add the action to the `actions` map and a `case act ==` to the object's
    function (`tab` or `group`) in `cmd/chromectl/main.go`, and its handler to
    `cmd/chromectl/tabs.go`. Read a tab or window id with `parseID`, and route
    the call to the host it names with `hostFor`.
-4. Add a case to `internal/hostd/hostd_test.go` with the fake extension, and
-   the command name to the list in `embed_test.go`.
+4. Add a case to `internal/hostd/hostd_test.go` with the fake extension.
 
 Use only the permissions `extension/manifest.json` asks for. A command that
 needs another is the user's call
