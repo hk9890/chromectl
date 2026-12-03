@@ -4,21 +4,46 @@
 # before it publishes.
 #
 # GitHub shows a release text with a line break at each newline, so each
-# paragraph and each list item goes out as one line. A code block, and a line
-# that starts a list item, a heading, a table row or a quote, stays as it is.
+# paragraph and each list item goes out as one line. These stay as they are: a
+# fenced code block; a line that starts a list item, a heading, a table row, a
+# quote or a link definition; an HTML line that starts a block; a rule; and a
+# line after a break the author wrote with two spaces or a backslash. An
+# indented code block and a table row without a leading `|` are not known: do
+# not use them.
 set -eu
 
 version="${1:?usage: scripts/release-notes vX.Y.Z}"
 notes=$(awk -v h="## $version" '
-	function flush() { if (text != "") print text; text = "" }
-	$0 == h { p = 1; next }
-	/^## / { p = 0 }
-	!p { next }
-	/^[ \t]*```/ { flush(); print; code = !code; next }
-	code { print; next }
-	/^[ \t]*$/ { flush(); print; next }
-	/^[ \t]*([-*+]|[0-9]+\.)[ \t]/ { flush(); text = $0; next }
-	/^[ \t]*[#|>]/ { flush(); print; next }
+	function flush() { if (text != "") print text; text = ""; item = 0 }
+	function keep() { flush(); print }
+	# fence returns the fence character of a line that opens a code block.
+	function fence(line,    c) {
+		if (line !~ /^[ \t]*(```|~~~)/) return ""
+		sub(/^[ \t]*/, "", line)
+		c = substr(line, 1, 1)
+		sub(/^[`~]+/, "", line)
+		# A backtick after the run makes it a code span, not a fence.
+		return (c == "`" && index(line, "`")) ? "" : c
+	}
+	!p { if ($0 == h) p = 1; next }
+	code {
+		print
+		if ($0 ~ ("^[ \t]*" code code code "+[ \t]*$")) code = ""
+		next
+	}
+	/^## / { exit }
+	(code = fence($0)) != "" { keep(); next }
+	/^[ \t]*$/ { keep(); next }
+	/^[ \t]*[-*+]([ \t]|$)/ { flush(); text = $0; item = 1; next }
+	/^[ \t]*[0-9]+[.)]([ \t]|$)/ {
+		# A number at the start of a wrapped line is text, unless it is 1 or
+		# follows a list item.
+		if (text == "" || item || $0 ~ /^[ \t]*1[.)]/) { flush(); text = $0; item = 1; next }
+	}
+	/^[ \t]*(#+([ \t]|$)|[|>]|\[[^]]+\]:)/ { keep(); next }
+	text == "" && /^[ \t]*</ { print; next }
+	/^[ \t]*(=+|-+|\*\*\*+|___+)[ \t]*$/ { keep(); next }
+	text ~ /(  |\\)$/ { flush() }
 	text == "" { text = $0; next }
 	{ sub(/^[ \t]+/, ""); text = text " " $0 }
 	END { flush() }

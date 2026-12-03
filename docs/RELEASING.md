@@ -45,9 +45,9 @@ tests, and publishes with GoReleaser (`.goreleaser.yaml`).
 
 7. Verify: two archives, `_linux_x64` and `_linux_arm64`, each holding
    `chromectl` and `LICENSE`; two `.sbom.json`; `…_checksums.txt` with its
-   `.sig` and `.pem`; and a body that is the tag's `CHANGELOG.md` section. An
-   empty body is repaired with `gh release edit vX.Y.Z --notes-file`, no
-   re-dispatch.
+   `.sig` and `.pem`; and a body that is the output of
+   `scripts/release-notes vX.Y.Z`. An empty body is repaired with that output
+   and `gh release edit vX.Y.Z --notes-file`, no re-dispatch.
 
    ```bash
    gh release view vX.Y.Z --json assets,body -q '.body, (.assets[].name)'
