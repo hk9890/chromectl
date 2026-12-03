@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -98,24 +99,35 @@ func TestInstallRunTwiceReplacesTheCopy(t *testing.T) {
 	}
 }
 
+// steps returns the next-step lines an install run printed.
+func steps(t *testing.T) []string {
+	t.Helper()
+	var out bytes.Buffer
+	if err := install(&out, nil); err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for _, line := range strings.Split(out.String(), "\n") {
+		if strings.HasPrefix(line, "upgrade: ") || strings.HasPrefix(line, "first install: ") {
+			lines = append(lines, line[:strings.Index(line, ",")])
+		}
+	}
+	return lines
+}
+
 func TestInstallPrintsOnlyTheNextStepThatApplies(t *testing.T) {
 	isolate(t)
-	const first, upgrade = "first install: load ", "upgrade: click reload "
-	for _, want := range []struct{ has, hasNot string }{{first, upgrade}, {upgrade, first}} {
-		var out bytes.Buffer
-		if err := install(&out, nil); err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(out.String(), "\n"+want.has) || strings.Contains(out.String(), want.hasNot) {
-			t.Errorf("want %q and not %q in:\n%s", want.has, want.hasNot, out.String())
-		}
+	if got := steps(t); !slices.Equal(got, []string{"first install: in google-chrome"}) {
+		t.Errorf("first run: %q", got)
+	}
+	if got := steps(t); !slices.Equal(got, []string{"upgrade: in google-chrome"}) {
+		t.Errorf("second run: %q", got)
 	}
 }
 
 // A browser installed after the first run has never been offered the
-// extension, so the run that first writes its manifest prints the first
-// install step.
-func TestInstallForANewBrowserPrintsTheFirstInstallStep(t *testing.T) {
+// extension; the browsers that have it still need the reload.
+func TestInstallWithANewBrowserNamesTheStepOfEach(t *testing.T) {
 	_, _, cfg := isolate(t)
 	if err := install(io.Discard, nil); err != nil {
 		t.Fatal(err)
@@ -124,12 +136,27 @@ func TestInstallForANewBrowserPrintsTheFirstInstallStep(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var out bytes.Buffer
-	if err := install(&out, nil); err != nil {
+	want := []string{"upgrade: in google-chrome", "first install: in BraveSoftware/Brave-Browser"}
+	if got := steps(t); !slices.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
+	}
+}
+
+// A manifest that names another binary, as one an install under another
+// XDG_DATA_HOME wrote, points at an extension in another directory: a reload
+// would load that one again.
+func TestInstallOverAManifestForAnotherCopyIsAFirstInstall(t *testing.T) {
+	_, _, cfg := isolate(t)
+	path := filepath.Join(cfg, "google-chrome", "NativeMessagingHosts", proto.HostName+".json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "\nfirst install: load ") || strings.Contains(out.String(), "upgrade:") {
-		t.Errorf("want only the first install step in:\n%s", out.String())
+	if err := os.WriteFile(path, []byte(`{"path": "/elsewhere/chromectl"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := steps(t); !slices.Equal(got, []string{"first install: in google-chrome"}) {
+		t.Errorf("%q", got)
 	}
 }
 

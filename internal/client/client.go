@@ -44,18 +44,20 @@ func (e *NoReplyError) Unwrap() error { return e.err }
 // StaleError is a reply from an extension older than chromectl: it does not
 // know the command it was sent, or its host found that it does not know
 // identify. Nothing reached Chrome. Answer is the extension's own reply, or ""
-// for the host's. The installed copy can be older than the binary on PATH, so
-// the message asks for an install before the reload.
+// for the host's.
 type StaleError struct {
 	Answer string
 }
 
+// Error asks for an install before the reload only where the host is old:
+// after an upgrade without `chromectl install` the installed copy is old, and
+// a reload alone loads it again. A host that sends proto.StaleExtension is
+// already the new copy.
 func (e StaleError) Error() string {
-	const next = "run `chromectl install`, then reload it at chrome://extensions"
 	if e.Answer == "" {
-		return "the chromectl extension is older than chromectl: " + next
+		return proto.StaleExtension
 	}
-	return fmt.Sprintf("the chromectl extension is older than chromectl (it answered: %s): %s", e.Answer, next)
+	return fmt.Sprintf("the chromectl extension is older than chromectl (it answered: %s): run `chromectl install`, then reload it at chrome://extensions", e.Answer)
 }
 
 // SocketDir is the directory every host's socket is in. Without

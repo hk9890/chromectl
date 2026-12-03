@@ -9,8 +9,9 @@ mise run fmt
 
 `internal/proto/proto.go` and `extension/background.js` are the two ends of
 one wire. A field renamed on one side is a silent failure on the other: the
-extension acts on `undefined`, or answers `unknown command <cmd>`, which the
-CLI shows as an extension to reload
+extension acts on `undefined`. A command renamed on one side shows as exit 5,
+an extension to install and reload, with `it answered: unknown command <cmd>`
+in the message
 ([decision 0012](decisions/0012-the-cli-reads-an-unknown-command-as-an-extension-to-reload.md)).
 Change them in the same commit, and add the case to
 `internal/hostd/hostd_test.go`. `proto.HostName` and `HOST` in

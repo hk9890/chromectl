@@ -367,14 +367,12 @@ func TestACommandTheExtensionDoesNotKnowSaysReloadIt(t *testing.T) {
 	}
 }
 
-const staleHost = "the chromectl extension is older than chromectl: run `chromectl install`, then reload it at chrome://extensions"
-
 func TestAStaleHostExits5(t *testing.T) {
 	runtimeDir(t)
 	startHost(t, "", "brave", 2, nil, nil)
 
 	err := tabCommand("activate", []string{"cccc0003:4"})
-	if err == nil || err.Error() != staleHost || exitCode(err) != 5 {
+	if err == nil || err.Error() != proto.StaleExtension || exitCode(err) != 5 {
 		t.Fatalf("err = %v, code %d", err, exitCode(err))
 	}
 }
@@ -482,7 +480,7 @@ func TestListWithAStaleHostIsIncomplete(t *testing.T) {
 		t.Fatalf("list = %q", out.String())
 	}
 	// The stale host cannot say its profile, so it may be the one asked for.
-	if err := tabCommand("activate", []string{"cccc0003:4"}); err == nil || err.Error() != staleHost {
+	if err := tabCommand("activate", []string{"cccc0003:4"}); err == nil || err.Error() != proto.StaleExtension {
 		t.Fatalf("activate in a profile that has no current host: err = %v", err)
 	}
 }

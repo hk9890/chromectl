@@ -213,14 +213,16 @@ func install(w io.Writer, args []string) error {
 		"type":            "stdio",
 		"allowed_origins": []string{"chrome-extension://" + proto.ExtensionID + "/"},
 	}, "", "  ")
-	// A browser with no manifest yet has never been offered the extension, so
-	// only a run that finds every manifest is an upgrade.
-	upgrade := true
-	var written []string
+	// A browser whose manifest does not name this host has never been offered
+	// the extension at extDir: it needs the first install, the others a reload.
+	var written, upgrade, first []string
 	for _, browserDir := range browserDirs {
 		path := filepath.Join(browserDir, "NativeMessagingHosts", proto.HostName+".json")
-		if _, err := os.Stat(path); err != nil {
-			upgrade = false
+		browser, _ := filepath.Rel(cfg, browserDir)
+		if manifestNames(path, host) {
+			upgrade = append(upgrade, browser)
+		} else {
+			first = append(first, browser)
 		}
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return err
@@ -230,12 +232,31 @@ func install(w io.Writer, args []string) error {
 		}
 		written = append(written, path)
 	}
-	next := fmt.Sprintf("first install: load %s as an unpacked extension at chrome://extensions (id %s)", extDir, proto.ExtensionID)
-	if upgrade {
-		next = "upgrade: click reload on the chromectl card at chrome://extensions"
+	if _, err := fmt.Fprintf(w, "installed %s and %s\nwrote:\n  %s\n\n", host, extDir, strings.Join(written, "\n  ")); err != nil {
+		return err
 	}
-	_, err = fmt.Fprintf(w, "installed %s and %s\nwrote:\n  %s\n\n%s\n", host, extDir, strings.Join(written, "\n  "), next)
+	if len(upgrade) > 0 {
+		if _, err := fmt.Fprintf(w, "upgrade: in %s, click reload on the chromectl card at chrome://extensions\n", strings.Join(upgrade, ", ")); err != nil {
+			return err
+		}
+	}
+	if len(first) > 0 {
+		_, err = fmt.Fprintf(w, "first install: in %s, load %s as an unpacked extension at chrome://extensions (id %s)\n", strings.Join(first, ", "), extDir, proto.ExtensionID)
+	}
 	return err
+}
+
+// manifestNames reports whether the native messaging manifest at path names
+// host as its binary.
+func manifestNames(path, host string) bool {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	var m struct {
+		Path string `json:"path"`
+	}
+	return json.Unmarshal(raw, &m) == nil && m.Path == host
 }
 
 // xdgDir reads an XDG base directory variable, or returns fallback under the
