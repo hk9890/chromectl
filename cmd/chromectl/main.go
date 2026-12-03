@@ -85,7 +85,8 @@ func main() {
 		err = install(os.Stdout, args)
 	case "host":
 		if err := host(); err != nil {
-			log.Fatal(err)
+			log.Print(err)
+			os.Exit(exitCode(err))
 		}
 	case "version", "--version":
 		fmt.Println("chromectl", build.Line())
