@@ -353,23 +353,28 @@ func TestExitCodes(t *testing.T) {
 }
 
 // An extension that predates a command answers it with the command's wire
-// name, which the user never typed; the CLI says to reload it and exits 5.
+// name, which the user never typed; the CLI says to install and reload it, and
+// exits 5. The answer stays in the message, for a developer who misspelled the
+// command.
 func TestACommandTheExtensionDoesNotKnowSaysReloadIt(t *testing.T) {
 	sockets := runtimeDir(t)
 	fakeSocket(t, sockets, "aaaa0001", 1, &proto.Reply{Error: "unknown command add-to-group"})
 
 	err := groupAdd(io.Discard, []string{"proj", "aaaa0001:5"})
-	if err == nil || err.Error() != proto.StaleExtension || exitCode(err) != 5 {
+	const want = "the chromectl extension is older than chromectl (it answered: unknown command add-to-group): run `chromectl install`, then reload it at chrome://extensions"
+	if err == nil || err.Error() != want || exitCode(err) != 5 {
 		t.Fatalf("err = %v, code %d", err, exitCode(err))
 	}
 }
+
+const staleHost = "the chromectl extension is older than chromectl: run `chromectl install`, then reload it at chrome://extensions"
 
 func TestAStaleHostExits5(t *testing.T) {
 	runtimeDir(t)
 	startHost(t, "", "brave", 2, nil, nil)
 
 	err := tabCommand("activate", []string{"cccc0003:4"})
-	if err == nil || err.Error() != proto.StaleExtension || exitCode(err) != 5 {
+	if err == nil || err.Error() != staleHost || exitCode(err) != 5 {
 		t.Fatalf("err = %v, code %d", err, exitCode(err))
 	}
 }
@@ -477,7 +482,7 @@ func TestListWithAStaleHostIsIncomplete(t *testing.T) {
 		t.Fatalf("list = %q", out.String())
 	}
 	// The stale host cannot say its profile, so it may be the one asked for.
-	if err := tabCommand("activate", []string{"cccc0003:4"}); err == nil || err.Error() != proto.StaleExtension {
+	if err := tabCommand("activate", []string{"cccc0003:4"}); err == nil || err.Error() != staleHost {
 		t.Fatalf("activate in a profile that has no current host: err = %v", err)
 	}
 }

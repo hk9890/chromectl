@@ -60,7 +60,7 @@ need a window id.
 Every command that calls Chrome takes --timeout <duration> (default 5s) before
 its arguments. Exit codes: 1 an error from Chrome or chromectl, 2 bad usage,
 4 no reply (the command may or may not have taken effect), 5 no host, or an
-extension older than chromectl (reload it).
+extension older than chromectl (install, then reload it).
 `
 
 func main() {
@@ -202,8 +202,6 @@ func install(w io.Writer, args []string) error {
 		return err
 	}
 	extDir := filepath.Join(dir, "extension")
-	_, err = os.Stat(extDir)
-	upgrade := err == nil
 	if err := writeExtension(extDir); err != nil {
 		return err
 	}
@@ -215,9 +213,15 @@ func install(w io.Writer, args []string) error {
 		"type":            "stdio",
 		"allowed_origins": []string{"chrome-extension://" + proto.ExtensionID + "/"},
 	}, "", "  ")
+	// A browser with no manifest yet has never been offered the extension, so
+	// only a run that finds every manifest is an upgrade.
+	upgrade := true
 	var written []string
 	for _, browserDir := range browserDirs {
 		path := filepath.Join(browserDir, "NativeMessagingHosts", proto.HostName+".json")
+		if _, err := os.Stat(path); err != nil {
+			upgrade = false
+		}
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return err
 		}

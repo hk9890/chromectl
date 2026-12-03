@@ -112,6 +112,27 @@ func TestInstallPrintsOnlyTheNextStepThatApplies(t *testing.T) {
 	}
 }
 
+// A browser installed after the first run has never been offered the
+// extension, so the run that first writes its manifest prints the first
+// install step.
+func TestInstallForANewBrowserPrintsTheFirstInstallStep(t *testing.T) {
+	_, _, cfg := isolate(t)
+	if err := install(io.Discard, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(cfg, "BraveSoftware", "Brave-Browser"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	if err := install(&out, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "\nfirst install: load ") || strings.Contains(out.String(), "upgrade:") {
+		t.Errorf("want only the first install step in:\n%s", out.String())
+	}
+}
+
 func TestInstallWithoutAChromeConfigDirectoryWritesNothing(t *testing.T) {
 	_, data, cfg := isolate(t)
 	if err := os.Remove(filepath.Join(cfg, "google-chrome")); err != nil {
