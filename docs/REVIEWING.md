@@ -19,7 +19,8 @@ Each rule is a condition to check on the diff, with the correct form.
   `main` prints before each error is the CLI's own and is no finding, and so
   are the browser and profile `tab list` prints before one host's error, because
   it asks several; the text after them stays Chrome's.
-- **Sentinel errors**: `client.ErrNoHost` is the one sentinel: the socket is absent.
+- **Sentinel errors**: `client.ErrNoHost` is the one sentinel: the socket is
+  absent, or it refuses the connection.
   Flag a second package-level error variable; the correct form is an error made
   where it occurs, as `fmt.Errorf("read reply: %w", err)` in `client.Call`.
 - **`ErrNoHost` message**: the message of `client.ErrNoHost` lists the three causes,

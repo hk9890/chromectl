@@ -15,16 +15,21 @@ tests, and publishes with GoReleaser (`.goreleaser.yaml`).
 2. Land a PR ([CHANGE-WORKFLOW.md](CHANGE-WORKFLOW.md)) that adds the
    `## vX.Y.Z` section to `CHANGELOG.md` and sets `"version"` in
    `extension/manifest.json` to `X.Y.Z`.
-3. On `main` at `origin/main`, with a clean tree, run the gate:
+3. On `main` at `origin/main`, with a clean tree, run the gate and confirm
+   the manifest version and the CHANGELOG section; release.yml checks both
+   only after the tag is pushed.
 
    ```bash
    git switch main && git pull --ff-only && git status --porcelain
    mise run quality && mise run drive
+   grep '"version"' extension/manifest.json   # must show X.Y.Z
+   scripts/release-notes vX.Y.Z >/dev/null    # fails without the section
    ```
 
 4. Check the build on the live Chrome ([RUNNING.md](RUNNING.md)): run
    `mise run install`, the user reloads the chromectl card, then
-   `./bin/chromectl tab list` answers. The Go tests cannot see the extension.
+   `./bin/chromectl tab list` answers. The Go tests check only the command
+   names and `HOST` in the extension; they run none of it.
 5. Tag and push as a repository admin; the `v*` tag ruleset rejects a tag
    created, moved or deleted by anyone else.
 
