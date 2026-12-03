@@ -92,14 +92,15 @@ func TestTheExtensionImplementsEveryCmdConstant(t *testing.T) {
 	}
 }
 
-// isCmdConstant reports whether e names a Cmd constant of internal/proto.
-func isCmdConstant(e ast.Expr) bool {
+// isCmdConstant reports whether e, in a file of package pkg, names a Cmd
+// constant of internal/proto.
+func isCmdConstant(pkg string, e ast.Expr) bool {
 	switch e := e.(type) {
 	case *ast.SelectorExpr:
-		pkg, ok := e.X.(*ast.Ident)
-		return ok && pkg.Name == "proto" && strings.HasPrefix(e.Sel.Name, "Cmd")
+		x, ok := e.X.(*ast.Ident)
+		return ok && x.Name == "proto" && strings.HasPrefix(e.Sel.Name, "Cmd")
 	case *ast.Ident:
-		return strings.HasPrefix(e.Name, "Cmd")
+		return pkg == "proto" && strings.HasPrefix(e.Name, "Cmd")
 	}
 	return false
 }
@@ -123,7 +124,7 @@ func TestGoSetsCmdOnlyToACmdConstant(t *testing.T) {
 					}
 				}
 				for _, value := range values {
-					if !isCmdConstant(value) {
+					if !isCmdConstant(file.Name.Name, value) {
 						t.Errorf("%s sets Cmd to something other than a Cmd constant of internal/proto, which TestTheExtensionImplementsEveryCmdConstant checks against extension/background.js", fset.Position(value.Pos()))
 					}
 				}
