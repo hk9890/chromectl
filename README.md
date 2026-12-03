@@ -27,14 +27,19 @@ chromectl group add <title> <tab-id> # put the tab in the group with that title,
 `{id, window, title}`; `tab open --json <url>` prints `{id, window}`,
 `group activate --json` `{id, window, created, title}`, and `group add --json`
 `{id, window, group, created}`. Put `--json` before the
-arguments. Give `tab open` a full URL: `https://www.orf.at`, not `www.orf.at`.
+arguments. A title can hold a tab character, so a script that reads a title
+or a URL uses `--json`. Give `tab open` a full URL: `https://www.orf.at`, not `www.orf.at`.
 
 `group activate chromectl https://github.com/hk9890/chromectl` finds the open
 tab group titled exactly `chromectl`, expands it, and activates its tab at that
 URL, else one under it, else the tab you used last. Without such a group, it
-opens the URL in a new group with that title. It prints the tab's title, so a
+opens the URL in a new group with that title. A group that was closed and
+saved is not open, and Chrome gives an extension no way to reopen one, so a
+new group is created then too. It prints the tab's title, so a
 script can raise the window with its window manager; on GNOME Wayland, Chrome
-cannot raise its own window.
+cannot raise its own window. A tab that was just created has not loaded, and
+its title is empty or the URL: read the title again with `tab list` until the
+window manager finds a window with it.
 
 Every command that talks to Chrome gives up after 5 seconds; `--timeout 2s`
 sets another limit. Exit codes: 1 an error from Chrome, 2 bad usage, 4 no reply

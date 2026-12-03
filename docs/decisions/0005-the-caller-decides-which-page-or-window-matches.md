@@ -10,3 +10,7 @@ the judge of when a page is open.
 
 Rejected: printing the window manager's title, `<tab title> - Google Chrome`, because no extension
 can read the suffix, which differs per browser, and a window the user named shows the name alone.
+
+Rejected: the window manager's handle of a window, or the browser's pid, in the output, because no
+Chrome API exposes the OS window and every Chrome window shares one process. The caller joins on
+the tab's title, and that join cannot tell apart two windows whose active tabs share a title.

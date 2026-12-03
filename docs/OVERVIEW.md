@@ -2,11 +2,19 @@
 
 ## Start here
 
-[design/architecture.md](design/architecture.md) states the constraint every
-structural choice follows from: only the extension can open a connection, so
-the CLI talks to the host Chrome already started, never to Chrome. Its
-[process diagram](design/architecture.md#three-processes) shows the three
-processes and what connects them.
+Every structural choice follows from one constraint: only the extension can
+open a connection to a native messaging host, so the CLI talks to the host
+Chrome already started, never to Chrome
+([decision 0001](decisions/0001-the-cli-reaches-chrome-only-through-a-native-messaging-host.md)).
+
+```
+chromectl tab list ──unix socket──▶ chromectl host ◀──stdin/stdout──▶ extension ──▶ chrome.tabs, chrome.tabGroups
+                    $XDG_RUNTIME_DIR/chromectl/       native messaging
+                    one socket per host
+```
+
+Every profile that loads the extension starts its own host. The reason for a
+choice is in a record under [decisions/](decisions/).
 
 ## Layout
 
@@ -26,7 +34,6 @@ Each Go package states what it does in its package comment.
 
 ## Wire format
 
-[design/architecture.md](design/architecture.md) owns the two protocols.
 The fields are in `internal/proto/proto.go`; the extension reads them by the
 same JSON names.
 
@@ -42,6 +49,9 @@ rg -n 'json:"' internal/proto/proto.go                # every field on the wire
 
 - Native messaging: <https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging>
 - Service worker lifetime: <https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle>
-- revier (<https://github.com/hk9890/revier>) is the first consumer; it execs
-  `chromectl` from an adapter the way it execs `wctl`
-  (<https://github.com/carlo9890/gnome-window-control>).
+- A caller execs the binary and reads its output; it never imports the
+  packages. revier (<https://github.com/hk9890/revier>) can run `chromectl` as
+  a command its user configures, and has no adapter for it.
+- wctl (<https://github.com/carlo9890/gnome-window-control>) owns window
+  management
+  ([decision 0012](decisions/0012-chromectl-manages-no-window-beyond-the-focus-a-raised-tab-needs.md)).

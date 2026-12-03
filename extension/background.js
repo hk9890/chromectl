@@ -105,7 +105,9 @@ function pageOf(tabs, given) {
 
 // groupTitled returns the group titled title with its tabs, the one with the
 // most recently accessed tab where several share the title, or undefined.
-// fits leaves out the groups whose tabs cannot take part.
+// fits leaves out the groups whose tabs cannot take part. The titles are
+// compared here: tabGroups.query reads a title as a pattern, where * and ?
+// are wildcards.
 function groupTitled({ groups, members }, title, fits = () => true) {
   const found = groups
     .filter((g) => g.title === title)
@@ -123,12 +125,15 @@ async function newGroup(tab, title) {
 }
 
 // raiseGroup raises the group titled title, or creates it with url in
-// window, else in the last focused normal window, else in a new one.
+// window, else in the last focused normal window, else in a new one. The
+// window is asked for as normal because an --app or popup window cannot hold
+// a group, and Chrome's current window can be one.
 async function raiseGroup({ title, url, window: windowId }) {
   const found = groupTitled(await groupedTabs(), title);
   if (found) {
     const { group, tabs: inGroup } = found;
     const tab = pageOf(inGroup, url);
+    // Activating a tab expands its group only in the horizontal tab strip.
     await tabGroups().update(group.id, { collapsed: false });
     await chrome.tabs.update(tab.id, { active: true });
     await chrome.windows.update(tab.windowId, { focused: true });
@@ -165,6 +170,9 @@ async function addToGroup({ id, title }) {
 
 // Two calls for one title that overlapped would each find no group and each
 // create one, so every call that may create a group waits for the one before.
+// The cost: a Chrome call that never settles holds every later one until the
+// worker restarts. Each ends at the CLI's deadline, and a reload of the
+// extension clears it.
 let grouping = Promise.resolve();
 
 function inTurn(work) {

@@ -302,7 +302,9 @@ func (h *host) serve(conn net.Conn) {
 // caller's conn went in flight, which Run waits for; a call made after
 // Chrome is gone does not, nor the host's own call, which has no conn. The
 // wait also ends when callerLeft closes; Chrome may still carry the request
-// out, and its late reply is logged as one for an unknown seq.
+// out, and its late reply is logged as one for an unknown seq. callerLeft
+// frees a call only once its request is written: a call that waits in the
+// write to a Chrome that stopped reading the pipe stays held.
 func (h *host) ask(conn net.Conn, callerLeft <-chan struct{}, req proto.Request) (a answer, inFlight bool) {
 	ch := make(chan answer, 1)
 	h.mu.Lock()
