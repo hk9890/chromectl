@@ -87,3 +87,5 @@ The section is the release text on GitHub. Write it for the person who runs
 - No entry for a change with no visible effect: a refactor, a test, a doc fix.
 - A change that breaks an existing setup leads with **Action required** and
   names the fix, for example a reload of the extension card.
+- No indented code block, and no table row without a leading `|`:
+  `scripts/release-notes` joins their lines.
