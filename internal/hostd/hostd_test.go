@@ -191,7 +191,8 @@ func TestAnExtensionWithoutIdentifyGetsAStaleHost(t *testing.T) {
 	if !strings.HasPrefix(filepath.Base(socket), "stale.chrome.") {
 		t.Fatalf("socket = %s", socket)
 	}
-	if err := client.Call(socket, proto.Request{Cmd: "list"}, nil); err == nil || err.Error() != proto.StaleExtension {
+	var stale client.StaleError
+	if err := client.Call(socket, proto.Request{Cmd: "list"}, nil); !errors.As(err, &stale) || stale.Answer != "" {
 		t.Fatalf("err = %v", err)
 	}
 }

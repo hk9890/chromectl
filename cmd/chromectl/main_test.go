@@ -353,13 +353,16 @@ func TestExitCodes(t *testing.T) {
 }
 
 // An extension that predates a command answers it with the command's wire
-// name, which the user never typed; the CLI says to reload it and exits 5.
+// name, which the user never typed; the CLI says to install and reload it, and
+// exits 5. The answer stays in the message, for a developer who misspelled the
+// command.
 func TestACommandTheExtensionDoesNotKnowSaysReloadIt(t *testing.T) {
 	sockets := runtimeDir(t)
 	fakeSocket(t, sockets, "aaaa0001", 1, &proto.Reply{Error: "unknown command add-to-group"})
 
 	err := groupAdd(io.Discard, []string{"proj", "aaaa0001:5"})
-	if err == nil || err.Error() != proto.StaleExtension || exitCode(err) != 5 {
+	const want = "the chromectl extension is older than chromectl (it answered: unknown command add-to-group): run `chromectl install`, then reload it at chrome://extensions"
+	if err == nil || err.Error() != want || exitCode(err) != 5 {
 		t.Fatalf("err = %v, code %d", err, exitCode(err))
 	}
 }

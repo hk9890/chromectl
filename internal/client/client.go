@@ -43,14 +43,21 @@ func (e *NoReplyError) Unwrap() error { return e.err }
 
 // StaleError is a reply from an extension older than chromectl: it does not
 // know the command it was sent, or its host found that it does not know
-// identify.
-// Nothing reached Chrome; a reload of the extension fixes it.
-type StaleError struct{}
+// identify. Nothing reached Chrome. Answer is the extension's own reply, or ""
+// for the host's.
+type StaleError struct {
+	Answer string
+}
 
-func (StaleError) Error() string { return proto.StaleExtension }
-
-func stale(replyError string) bool {
-	return replyError == proto.StaleExtension || strings.HasPrefix(replyError, "unknown command ")
+// Error asks for an install before the reload only where the host is old:
+// after an upgrade without `chromectl install` the installed copy is old, and
+// a reload alone loads it again. A host that sends proto.StaleExtension is
+// already the new copy.
+func (e StaleError) Error() string {
+	if e.Answer == "" {
+		return proto.StaleExtension
+	}
+	return fmt.Sprintf("the chromectl extension is older than chromectl (it answered: %s): run `chromectl install`, then reload it at chrome://extensions", e.Answer)
 }
 
 // SocketDir is the directory every host's socket is in. Without
@@ -217,10 +224,12 @@ func Call(socketPath string, req proto.Request, out any) error {
 	case err != nil:
 		return fmt.Errorf("%s: %w", step, err)
 	}
-	if stale(reply.Error) {
+	switch {
+	case reply.Error == proto.StaleExtension:
 		return StaleError{}
-	}
-	if reply.Error != "" {
+	case strings.HasPrefix(reply.Error, "unknown command "):
+		return StaleError{Answer: reply.Error}
+	case reply.Error != "":
 		return errors.New(reply.Error)
 	}
 	if out != nil && len(reply.Result) > 0 {
