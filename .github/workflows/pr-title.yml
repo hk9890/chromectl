@@ -1,7 +1,7 @@
 name: PR title
 
-# Holds the PR title to the subject rule of docs/CHANGE-WORKFLOW.md; the
-# squash merge of a PR with more than one commit makes it the subject on main.
+# Holds the PR title to the subject rule of docs/CHANGE-WORKFLOW.md: the
+# repository's squash merge makes the PR title the subject on main.
 # `edited` runs the check again after a title change.
 on:
   pull_request:
