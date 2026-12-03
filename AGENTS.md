@@ -74,6 +74,12 @@ before the tag.
 starts the host, installs the manifest, or touches the user's Chrome.** One
 substrate runs headless; the other is the user's live browser.
 
+### Tasks
+
+**MUST call the Skill tool with `tasks:tasks-core` before any work on a
+taskmgr issue: filing, picking, editing or closing one.** The store is
+central (`chromectl`).
+
 ### Writing project docs
 
 **MUST read [docs/DOCUMENTING.md](docs/DOCUMENTING.md) AND invoke the

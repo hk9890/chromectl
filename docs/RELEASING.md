@@ -15,11 +15,13 @@ tests, and publishes with GoReleaser (`.goreleaser.yaml`).
 2. Land a PR ([CHANGE-WORKFLOW.md](CHANGE-WORKFLOW.md)) that adds the
    `## vX.Y.Z` section to `CHANGELOG.md` and sets `"version"` in
    `extension/manifest.json` to `X.Y.Z`.
-3. On `main` at `origin/main`, with a clean tree, run the gate:
+3. On `main` at `origin/main`, with a clean tree, run the gate and confirm
+   the manifest version; release.yml checks it only after the tag is pushed.
 
    ```bash
    git switch main && git pull --ff-only && git status --porcelain
    mise run quality && mise run drive
+   jq -r .version extension/manifest.json   # must print X.Y.Z
    ```
 
 4. Check the build on the live Chrome ([RUNNING.md](RUNNING.md)): run

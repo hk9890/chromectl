@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -83,7 +84,9 @@ func main() {
 	case "install":
 		err = install(os.Stdout, args)
 	case "host":
-		err = host()
+		if err := host(); err != nil {
+			log.Fatal(err)
+		}
 	case "version", "--version":
 		fmt.Println("chromectl", build.Line())
 	case "-h", "--help", "help":

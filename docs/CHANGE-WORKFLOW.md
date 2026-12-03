@@ -14,7 +14,8 @@ gh pr create --fill
 ```
 
 Call the Skill tool with `worktree-flow:worktree-review` and the PR number
-before the merge; it reviews against [REVIEWING.md](REVIEWING.md).
+before the merge; it reviews against [REVIEWING.md](REVIEWING.md). A
+Dependabot bump of a pinned CI action merges on green CI without it.
 Squash-merge; delete the branch after.
 
 ## Commits
