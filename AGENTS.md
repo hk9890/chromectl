@@ -36,19 +36,14 @@ under `cmd/`, `internal/`, `extension/` or `scripts/`.** Two files must agree
 byte for byte on the wire format, and one process must never write to stdout;
 neither is visible from the code.
 
-### Design intent, and any change to the model
-
-**MUST read [docs/design/README.md](docs/design/README.md) before adding a
-command, a field on the wire, a permission to the extension, or a process.**
-The design set states what each command, field and process is for, and what
-the product leaves out.
-
 ### Changing a decided design
 
 **MUST read the records in [docs/decisions/](docs/decisions/) that bear on the
 change before editing `cmd/`, `internal/`, `extension/`, `embed.go` or
-`.goreleaser.yaml`.** Each holds a decision in force, and a change against one is the user's call — name
-the record and ask.
+`.goreleaser.yaml`, and before planning a command, a field on the wire, a
+permission of the extension, or a process.** Each holds a decision in force,
+with what the product leaves out, and a change against one is the user's
+call — name the record and ask.
 
 ### Testing and verification
 
