@@ -13,14 +13,12 @@ disagree.
 mise run drive
 ```
 
-`scripts/fakechrome.py` starts `./bin/chromectl` on pipes as Chrome does,
-plays the extension, and runs its `cases` through the CLI. It prints every
-request the host forwarded and every CLI result, and exits 1 on the first
-result that differs. The task gives it a fresh `XDG_RUNTIME_DIR`, so the CLI
-does not also reach the hosts of a running Chrome.
-
-To drive a different case, edit `extension()`, `cases` and `REQUESTS` in the
-script together.
+- [TESTING.md](TESTING.md) says how to read a pass and a failure.
+- The task gives the script a fresh `XDG_RUNTIME_DIR`, so the CLI does not also
+  reach the hosts of a running Chrome. Never run the script against the real
+  one.
+- `scripts/fakechrome.py` is the list of what the drive checks. To drive a
+  different case, change `extension()`, `cases` and `REQUESTS` together.
 
 ## Live: the user's Chrome
 

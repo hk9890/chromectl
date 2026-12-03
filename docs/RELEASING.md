@@ -52,9 +52,11 @@ tests, and publishes with GoReleaser (`.goreleaser.yaml`).
    ```bash
    gh release view vX.Y.Z --json assets,body -q '.body, (.assets[].name)'
    dir=$(mktemp -d)
-   gh release download vX.Y.Z -p '*_linux_x64.tar.gz' -D "$dir"
-   tar -tzf "$dir"/chromectl_X.Y.Z_linux_x64.tar.gz
-   gh attestation verify "$dir"/chromectl_X.Y.Z_linux_x64.tar.gz -R hk9890/chromectl
+   gh release download vX.Y.Z -p '*.tar.gz' -D "$dir"
+   for archive in "$dir"/*.tar.gz; do
+     tar -tzf "$archive"
+     gh attestation verify "$archive" -R hk9890/chromectl && echo attested
+   done
    ```
 
 ## Fix a failed release
