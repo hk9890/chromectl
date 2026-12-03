@@ -16,7 +16,7 @@ builds:
       - -X github.com/hk9890/chromectl/internal/build.Commit={{ .ShortCommit }}
       - -X github.com/hk9890/chromectl/internal/build.Date={{ .Date }}
     # Linux only: the native messaging manifest and the socket are Linux's
-    # (docs/design/product.md, Scope).
+    # (docs/decisions/0010-chromectl-supports-chrome-chromium-and-brave-on-linux-and-not-firefox.md).
     goos:
       - linux
     goarch:

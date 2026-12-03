@@ -37,8 +37,7 @@ needs another is the user's call
 ([decision 0008](decisions/0008-the-extensions-permission-set-is-closed.md)).
 
 Return a usage mistake as `badUsage(...)`; `exitCode` in
-`cmd/chromectl/tabs.go` maps it to 2. Exit codes are
-[design/product.md](design/product.md#exit-codes)'s.
+`cmd/chromectl/tabs.go` maps it to 2, and holds every other exit code.
 
 ## Identity
 

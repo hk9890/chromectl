@@ -87,7 +87,9 @@ func (e incompleteError) Error() string {
 
 func (e incompleteError) Unwrap() error { return e.first }
 
-// exitCode maps an error to the code the caller branches on.
+// exitCode maps an error to the code the caller branches on. 4 and 5 mean
+// what they mean in wctl, timed out and not available, so a caller that runs
+// both tools reads them the same way; 1 and 2 do not.
 func exitCode(err error) int {
 	var bad usageError
 	var noReply *client.NoReplyError

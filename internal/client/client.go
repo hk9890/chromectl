@@ -24,7 +24,9 @@ import (
 var ErrNoHost = errors.New("no chromectl host is listening: is Chrome running with the chromectl extension loaded, and was `chromectl install` run?")
 
 // Timeout is how long a call waits, from its connect to the last byte of
-// its reply. The CLI's --timeout sets it.
+// its reply. The CLI's --timeout sets it. A call that is answered at all is
+// answered in milliseconds; the default leaves room for a Chrome that is
+// restoring a session.
 var Timeout = 5 * time.Second
 
 // NoReplyError is a call that got no reply: the timeout passed, or the host
@@ -100,7 +102,8 @@ var socketName = regexp.MustCompile(`^(` + proto.ProfileID + `|stale)\.([^.]+)\.
 // Hosts lists the hosts in dir. It first removes every socket whose host is
 // dead, so a socket a killed host left cannot pass for a reload or a copied
 // profile. Of two live hosts of one profile in one browser, the old one of a
-// reload, it keeps the later. A file it cannot parse is not a host's.
+// reload, it keeps the later. A profile copied inside one browser looks the
+// same, so only one of the two shows. A file it cannot parse is not a host's.
 func Hosts(dir string) ([]Host, error) {
 	hosts, err := parseHosts(dir)
 	var live []Host
