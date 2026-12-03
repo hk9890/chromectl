@@ -132,10 +132,8 @@ func tab(args []string) error {
 		return err
 	case act == "list":
 		return tabList(os.Stdout, args)
-	case act == "activate":
-		return tabCommand(proto.CmdActivate, args)
-	case act == "close":
-		return tabCommand(proto.CmdClose, args)
+	case act == "activate", act == "close":
+		return tabCommand(act, args)
 	case act == "open":
 		return tabOpen(os.Stdout, args)
 	}

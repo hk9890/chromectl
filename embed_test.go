@@ -5,7 +5,6 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -24,35 +23,55 @@ func backgroundJS(t *testing.T) string {
 	return string(src)
 }
 
+// parseDir parses every non-test Go file under dir.
+func parseDir(t *testing.T, fset *token.FileSet, dir string) []*ast.File {
+	t.Helper()
+	var files []*ast.File
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		file, err := parser.ParseFile(fset, path, nil, 0)
+		files = append(files, file)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
+
 // cmdConstants are the values of the Cmd constants in internal/proto, read
 // from the source so a new constant joins the check without an edit here.
 func cmdConstants(t *testing.T) map[string]string {
 	t.Helper()
-	file, err := parser.ParseFile(token.NewFileSet(), "internal/proto/proto.go", nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
 	consts := map[string]string{}
-	for _, decl := range file.Decls {
-		gen, ok := decl.(*ast.GenDecl)
-		if !ok || gen.Tok != token.CONST {
-			continue
-		}
-		for _, spec := range gen.Specs {
-			for i, name := range spec.(*ast.ValueSpec).Names {
-				if !strings.HasPrefix(name.Name, "Cmd") {
-					continue
+	for _, file := range parseDir(t, token.NewFileSet(), "internal/proto") {
+		for _, decl := range file.Decls {
+			gen, ok := decl.(*ast.GenDecl)
+			if !ok || gen.Tok != token.CONST {
+				continue
+			}
+			for _, spec := range gen.Specs {
+				spec := spec.(*ast.ValueSpec)
+				for i, name := range spec.Names {
+					if !strings.HasPrefix(name.Name, "Cmd") {
+						continue
+					}
+					var lit *ast.BasicLit
+					if i < len(spec.Values) {
+						lit, _ = spec.Values[i].(*ast.BasicLit)
+					}
+					if lit == nil || lit.Kind != token.STRING {
+						t.Fatalf("proto.%s is not a string literal; this test reads each Cmd constant's value from the source", name.Name)
+					}
+					consts[name.Name], _ = strconv.Unquote(lit.Value)
 				}
-				value, err := strconv.Unquote(spec.(*ast.ValueSpec).Values[i].(*ast.BasicLit).Value)
-				if err != nil {
-					t.Fatal(err)
-				}
-				consts[name.Name] = value
 			}
 		}
 	}
 	if len(consts) == 0 {
-		t.Fatal("no Cmd constant in internal/proto/proto.go")
+		t.Fatal("no Cmd constant in internal/proto")
 	}
 	return consts
 }
@@ -73,24 +92,43 @@ func TestTheExtensionImplementsEveryCmdConstant(t *testing.T) {
 	}
 }
 
-func TestGoSendsCommandsOnlyThroughCmdConstants(t *testing.T) {
-	literal := regexp.MustCompile(`\bCmd\s*(:|=|==|!=)\s*"`)
+// isCmdConstant reports whether e names a Cmd constant of internal/proto.
+func isCmdConstant(e ast.Expr) bool {
+	switch e := e.(type) {
+	case *ast.SelectorExpr:
+		pkg, ok := e.X.(*ast.Ident)
+		return ok && pkg.Name == "proto" && strings.HasPrefix(e.Sel.Name, "Cmd")
+	case *ast.Ident:
+		return strings.HasPrefix(e.Name, "Cmd")
+	}
+	return false
+}
+
+func TestGoSetsCmdOnlyToACmdConstant(t *testing.T) {
+	fset := token.NewFileSet()
 	for _, dir := range []string{"cmd", "internal"} {
-		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-				return err
-			}
-			src, err := os.ReadFile(path)
-			if err != nil {
-				return err
-			}
-			if literal.Match(src) {
-				t.Errorf("%s sets Cmd to a string literal; use a Cmd constant from internal/proto, which TestTheExtensionImplementsEveryCmdConstant checks", path)
-			}
-			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
+		for _, file := range parseDir(t, fset, dir) {
+			ast.Inspect(file, func(n ast.Node) bool {
+				var values []ast.Expr
+				switch n := n.(type) {
+				case *ast.KeyValueExpr:
+					if key, ok := n.Key.(*ast.Ident); ok && key.Name == "Cmd" {
+						values = append(values, n.Value)
+					}
+				case *ast.AssignStmt:
+					for i, lhs := range n.Lhs {
+						if sel, ok := lhs.(*ast.SelectorExpr); ok && sel.Sel.Name == "Cmd" && len(n.Rhs) == len(n.Lhs) {
+							values = append(values, n.Rhs[i])
+						}
+					}
+				}
+				for _, value := range values {
+					if !isCmdConstant(value) {
+						t.Errorf("%s sets Cmd to something other than a Cmd constant of internal/proto, which TestTheExtensionImplementsEveryCmdConstant checks against extension/background.js", fset.Position(value.Pos()))
+					}
+				}
+				return true
+			})
 		}
 	}
 }

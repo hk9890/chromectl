@@ -15,9 +15,9 @@ in the message
 ([decision 0012](decisions/0012-the-cli-reads-an-unknown-command-as-an-extension-to-reload.md)).
 Change them in the same commit, and add the case to
 `internal/hostd/hostd_test.go`. `proto.HostName` and `HOST` in
-`background.js` are one name too. `embed_test.go` checks that every `Cmd`
-constant in `internal/proto/proto.go` is a key of `commands`, and the host
-name; it sees no field.
+`background.js` are one name too. `embed_test.go` checks that Go sets `Cmd`
+only to a `Cmd` constant of `internal/proto`, that each is a key of
+`commands`, and the host name; it sees no field.
 
 ## The host owns stdout
 

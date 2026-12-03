@@ -175,16 +175,20 @@ func callProfile(hs []client.Host, profile string, req proto.Request, out any) e
 	return noHostFor(profile)
 }
 
-// tabCommand sends cmd, activate or close, for the one tab args name.
-func tabCommand(cmd string, args []string) error {
-	f := newFlags("tab "+cmd, false)
+// tabCommand runs the action act, activate or close, on the one tab args name.
+func tabCommand(act string, args []string) error {
+	f := newFlags("tab "+act, false)
 	if err := f.parse(args); err != nil {
 		return err
 	}
 	if f.NArg() != 1 {
-		return badUsage("tab %s takes exactly one tab id", cmd)
+		return badUsage("tab %s takes exactly one tab id", act)
 	}
-	_, err := callTab(f.Arg(0), proto.Request{Cmd: cmd}, nil)
+	req := proto.Request{Cmd: proto.CmdActivate}
+	if act == "close" {
+		req.Cmd = proto.CmdClose
+	}
+	_, err := callTab(f.Arg(0), req, nil)
 	return err
 }
 

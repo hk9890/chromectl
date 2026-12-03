@@ -21,7 +21,7 @@ tests, and publishes with GoReleaser (`.goreleaser.yaml`).
    ```bash
    git switch main && git pull --ff-only && git status --porcelain
    mise run quality && mise run drive
-   jq -r .version extension/manifest.json   # must print X.Y.Z
+   grep '"version"' extension/manifest.json   # must show X.Y.Z
    ```
 
 4. Check the build on the live Chrome ([RUNNING.md](RUNNING.md)): run
