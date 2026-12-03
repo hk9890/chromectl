@@ -4,11 +4,7 @@
 
 | Layer | Needs | Location | Command |
 |---|---|---|---|
-| Framing | nothing | `internal/native/*_test.go` | `mise run test` |
-| Host against a fake extension | nothing | `internal/hostd/hostd_test.go` | `mise run test` |
-| Socket names, the socket directory, one call | nothing | `internal/client/client_test.go` | `mise run test` |
-| The CLI against several hosts, each with a fake extension | nothing | `cmd/chromectl/main_test.go` | `mise run test` |
-| `install` against temporary directories | nothing | `cmd/chromectl/install_test.go` | `mise run test` |
+| Go tests | nothing | `*_test.go` next to the source | `mise run test` |
 | The built binary on real pipes | Python 3 | `scripts/fakechrome.py` | `mise run drive` |
 | Real Chrome | the user's browser and display | none automated | by hand, [RUNNING.md](RUNNING.md) |
 
@@ -30,6 +26,9 @@ cannot overwrite the manifest of the user's real Chrome.
 
 `mise run quality` is the bar for "green"; a plain `go test` is not. Its steps
 are the `depends` of `[tasks.quality]` in `.mise.toml`.
+
+Put `CGO_ENABLED=1` in front of a direct `go test -race`: `.mise.toml` sets
+`CGO_ENABLED=0`, and the race detector needs cgo.
 
 CI runs the same checks on every push in `.github/workflows/ci.yml`, plus
 `mise run vuln`, which needs the network, and `mise run drive`.

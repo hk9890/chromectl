@@ -54,7 +54,7 @@ tests, and publishes with GoReleaser (`.goreleaser.yaml`).
    dir=$(mktemp -d)
    gh release download vX.Y.Z -p '*_linux_x64.tar.gz' -D "$dir"
    tar -tzf "$dir"/chromectl_X.Y.Z_linux_x64.tar.gz
-   gh attestation verify "$dir"/chromectl_X.Y.Z_linux_x64.tar.gz -R hk9890/chromectl
+   gh attestation verify "$dir"/chromectl_X.Y.Z_linux_x64.tar.gz -R hk9890/chromectl && echo attested
    ```
 
 ## Fix a failed release
