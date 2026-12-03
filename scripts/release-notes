@@ -5,7 +5,7 @@
 #
 # GitHub shows a release text with a line break at each newline, so each
 # paragraph and each list item goes out as one line. A code block, and a line
-# that starts a list item, a heading or a table row, stays as it is.
+# that starts a list item, a heading, a table row or a quote, stays as it is.
 set -eu
 
 version="${1:?usage: scripts/release-notes vX.Y.Z}"
@@ -18,7 +18,7 @@ notes=$(awk -v h="## $version" '
 	code { print; next }
 	/^[ \t]*$/ { flush(); print; next }
 	/^[ \t]*([-*+]|[0-9]+\.)[ \t]/ { flush(); text = $0; next }
-	/^[ \t]*[#|]/ { flush(); print; next }
+	/^[ \t]*[#|>]/ { flush(); print; next }
 	text == "" { text = $0; next }
 	{ sub(/^[ \t]+/, ""); text = text " " $0 }
 	END { flush() }
