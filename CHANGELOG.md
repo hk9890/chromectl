@@ -5,7 +5,8 @@
 **Action required:** a script that reads the exit code or the error text must
 change. When the extension is older than chromectl and does not know a
 command, chromectl now exits 5, not 1, and says what to do. Before, it printed
-only `unknown command <name>`.
+only `unknown command <name>`. Where the message already said to reload the
+extension, the text is the same as before, and the exit code is also 5, not 1.
 
 ```
 chromectl: the chromectl extension is older than chromectl (it answered: unknown command <name>): run `chromectl install`, then reload it at chrome://extensions
