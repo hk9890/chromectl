@@ -1,5 +1,39 @@
 # Changelog
 
+## v0.5.0
+
+**Action required:** a script that reads the exit code or the error text must
+change. When the extension is older than chromectl, chromectl now exits 5,
+not 1. It has two messages for this:
+
+- For a command the extension does not know, it says what to do. Before, it
+  printed only `unknown command <name>`.
+
+  ```
+  chromectl: the chromectl extension is older than chromectl (it answered: unknown command <name>): run `chromectl install`, then reload it at chrome://extensions
+  ```
+
+- This message keeps its text; only its exit code changed.
+
+  ```
+  chromectl: the chromectl extension is older than chromectl: reload it at chrome://extensions
+  ```
+
+After the upgrade, run `chromectl install`, then click reload on the chromectl
+card at `chrome://extensions` in every profile that loads it. Until then, the
+first fix below is not in effect.
+
+Fixed:
+
+- A call that chromectl gave up on, exit 4, no longer stays open until Chrome
+  answers. Before, each retry of a call that got no reply held one more
+  connection.
+- `chromectl install` prints only the next step that applies: the reload for a
+  browser that an earlier `chromectl install` registered, and the first load
+  for a browser added since then.
+- `chromectl version` from a build with `go install` prints its version, not
+  `dev`. The commit and the date stay `unknown`.
+
 ## v0.4.0
 
 **Action required:** after the upgrade, run `chromectl install`, then click
