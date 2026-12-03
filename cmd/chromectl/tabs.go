@@ -184,8 +184,11 @@ func tabCommand(act string, args []string) error {
 	if f.NArg() != 1 {
 		return badUsage("tab %s takes exactly one tab id", act)
 	}
-	req := proto.Request{Cmd: proto.CmdActivate}
-	if act == "close" {
+	var req proto.Request
+	switch act {
+	case "activate":
+		req.Cmd = proto.CmdActivate
+	case "close":
 		req.Cmd = proto.CmdClose
 	}
 	_, err := callTab(f.Arg(0), req, nil)

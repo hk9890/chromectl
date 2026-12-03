@@ -92,20 +92,30 @@ func TestTheExtensionImplementsEveryCmdConstant(t *testing.T) {
 	}
 }
 
-// isCmdConstant reports whether e, in a file of package pkg, names a Cmd
-// constant of internal/proto.
-func isCmdConstant(pkg string, e ast.Expr) bool {
+// isCmdConstant reports whether e, in a file of package pkg, names one of
+// consts, the Cmd constants of internal/proto.
+func isCmdConstant(consts map[string]string, pkg string, e ast.Expr) bool {
+	var name string
 	switch e := e.(type) {
 	case *ast.SelectorExpr:
-		x, ok := e.X.(*ast.Ident)
-		return ok && x.Name == "proto" && strings.HasPrefix(e.Sel.Name, "Cmd")
+		if x, ok := e.X.(*ast.Ident); !ok || x.Name != "proto" {
+			return false
+		}
+		name = e.Sel.Name
 	case *ast.Ident:
-		return pkg == "proto" && strings.HasPrefix(e.Name, "Cmd")
+		if pkg != "proto" {
+			return false
+		}
+		name = e.Name
+	default:
+		return false
 	}
-	return false
+	_, ok := consts[name]
+	return ok
 }
 
 func TestGoSetsCmdOnlyToACmdConstant(t *testing.T) {
+	consts := cmdConstants(t)
 	fset := token.NewFileSet()
 	for _, dir := range []string{"cmd", "internal"} {
 		for _, file := range parseDir(t, fset, dir) {
@@ -118,13 +128,17 @@ func TestGoSetsCmdOnlyToACmdConstant(t *testing.T) {
 					}
 				case *ast.AssignStmt:
 					for i, lhs := range n.Lhs {
-						if sel, ok := lhs.(*ast.SelectorExpr); ok && sel.Sel.Name == "Cmd" && len(n.Rhs) == len(n.Lhs) {
+						if sel, ok := lhs.(*ast.SelectorExpr); ok && sel.Sel.Name == "Cmd" {
+							if len(n.Rhs) != len(n.Lhs) {
+								t.Errorf("%s sets Cmd from a call or a lookup, not a Cmd constant of internal/proto", fset.Position(sel.Pos()))
+								continue
+							}
 							values = append(values, n.Rhs[i])
 						}
 					}
 				}
 				for _, value := range values {
-					if !isCmdConstant(file.Name.Name, value) {
+					if !isCmdConstant(consts, file.Name.Name, value) {
 						t.Errorf("%s sets Cmd to something other than a Cmd constant of internal/proto, which TestTheExtensionImplementsEveryCmdConstant checks against extension/background.js", fset.Position(value.Pos()))
 					}
 				}
@@ -136,8 +150,14 @@ func TestGoSetsCmdOnlyToACmdConstant(t *testing.T) {
 
 func TestTheExtensionConnectsToTheHostName(t *testing.T) {
 	src := backgroundJS(t)
-	if !strings.Contains(src, "chrome.runtime.connectNative(HOST)") {
-		t.Error("extension/background.js connects with something other than connectNative(HOST)")
+	calls := regexp.MustCompile(`(?m)^[^/\n]*chrome\.runtime\.connectNative\(([^)]*)\)`).FindAllStringSubmatch(src, -1)
+	if len(calls) == 0 {
+		t.Error("extension/background.js has no chrome.runtime.connectNative call outside a comment")
+	}
+	for _, call := range calls {
+		if call[1] != "HOST" {
+			t.Errorf("extension/background.js calls connectNative(%s), not connectNative(HOST)", call[1])
+		}
 	}
 	m := regexp.MustCompile(`\nconst HOST = "([^"]*)";`).FindStringSubmatch(src)
 	if m == nil {
