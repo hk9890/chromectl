@@ -11,7 +11,10 @@ Each rule is a condition to check on the diff, with the correct form.
 - **Chrome's error text**: Chrome's error text is the caller's error, unchanged:
   `No tab with id: 99.` reaches the CLI as-is with exit code 1. Flag a wrap or a
   reword of `reply.Error` between the extension and the caller; the correct form is
-  `errors.New(reply.Error)`, as in `client.Call`. The `chromectl:` prefix that
+  `errors.New(reply.Error)`, as in `client.Call`. The one reword is a reply
+  `client.stale` matches, which `client.Call` returns as `StaleError`
+  ([decision 0012](decisions/0012-the-cli-reads-an-unknown-command-as-an-extension-to-reload.md)).
+  The `chromectl:` prefix that
   `main` prints before each error is the CLI's own and is no finding, and so
   are the browser and profile `tab list` prints before one host's error, because
   it asks several; the text after them stays Chrome's.
