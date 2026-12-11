@@ -11,10 +11,13 @@ Each rule is a condition to check on the diff, with the correct form.
 - **Chrome's error text**: Chrome's error text is the caller's error, unchanged:
   `No tab with id: 99.` reaches the CLI as-is with exit code 1. Flag a wrap or a
   reword of `reply.Error` between the extension and the caller; the correct form is
-  `errors.New(reply.Error)`, as in `client.Call`. The one reword is the stale
-  reply, `unknown command <x>` or `proto.StaleExtension`, which `client.Call`
-  returns as `StaleError`
+  `errors.New(reply.Error)`, as in `client.Call`. Two rewords are correct.
+  The stale reply, `unknown command <x>` or `proto.StaleExtension`, which
+  `client.Call` returns as `StaleError`
   ([decision 0012](decisions/0012-the-cli-reads-an-unknown-command-as-an-extension-to-reload.md)).
+  The prefix `internal/hostd` puts before the extension's failed `identify`:
+  that error answers the host's own request, not the caller's, and the prefix
+  tells the caller why the host refuses every call.
   The `chromectl:` prefix that
   `main` prints before each error is the CLI's own and is no finding, and so
   are the browser and profile `tab list` prints before one host's error, because

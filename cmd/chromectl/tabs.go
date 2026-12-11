@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -126,7 +127,11 @@ func hosts() ([]client.Host, error) {
 	if err != nil {
 		return nil, noHostError{err.Error()}
 	}
-	return client.Hosts(dir)
+	hs, err := client.Hosts(dir)
+	if err != nil {
+		return nil, noHostError{err.Error()}
+	}
+	return hs, nil
 }
 
 // hostFor returns the host of profile, or the error that says why there is
@@ -474,6 +479,9 @@ func tabOpen(w io.Writer, args []string) error {
 	if f.NArg() < 1 || f.NArg() > 2 {
 		return badUsage("tab open takes a url and an optional window id")
 	}
+	if f.Arg(0) == "" {
+		return badUsage("tab open needs a url that is not empty")
+	}
 	req := proto.Request{Cmd: proto.CmdOpen, URL: f.Arg(0)}
 	var profile string
 	if f.NArg() == 2 {
@@ -540,9 +548,10 @@ func groupAdd(w io.Writer, args []string) error {
 }
 
 // onlyProfile returns the profile cmd uses without a window id: the one that
-// runs. With several, it is bad usage, and the error lists a window id of
-// each, so the caller can choose. It asks each for its tabs to learn a window
-// id; that costs a round trip only on the way to an error.
+// runs. With several, it is bad usage, and the error lists a normal window id
+// of each, so the caller can choose: a popup or an app window cannot take a
+// new tab or group. It asks each for its tabs to learn a window id; that costs
+// a round trip only on the way to an error.
 func onlyProfile(hs []client.Host, cmd string) (string, error) {
 	var live []client.Host
 	for _, h := range hs {
@@ -576,8 +585,10 @@ func onlyProfile(hs []client.Host, cmd string) (string, error) {
 	}
 	var windows, windowless []string
 	for _, a := range answers {
-		if len(a.result) > 0 {
-			windows = append(windows, fmt.Sprintf("%s (%s)", composite(a.host.Profile, a.result[0].Window), a.host.Browser))
+		// An extension older than windowType sends none.
+		i := slices.IndexFunc(a.result, func(t proto.Tab) bool { return t.WindowType == "normal" || t.WindowType == "" })
+		if i >= 0 {
+			windows = append(windows, fmt.Sprintf("%s (%s)", composite(a.host.Profile, a.result[i].Window), a.host.Browser))
 		} else {
 			windowless = append(windowless, fmt.Sprintf("%s (%s)", a.host.Profile, a.host.Browser))
 		}
@@ -587,7 +598,7 @@ func onlyProfile(hs []client.Host, cmd string) (string, error) {
 		msg += ", one of " + strings.Join(windows, ", ")
 	}
 	if len(windowless) > 0 {
-		msg += "; without a window, and so out of reach of " + cmd + ": " + strings.Join(windowless, ", ")
+		msg += "; without a normal window, and so out of reach of " + cmd + ": " + strings.Join(windowless, ", ")
 	}
 	return "", badUsage("%s", msg)
 }

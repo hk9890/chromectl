@@ -29,6 +29,15 @@ import (
 // gone, so a caller that never reads cannot keep the host alive.
 const lastReplyWindow = time.Second
 
+// backlogWindow is how long the host keeps accepting once Chrome is gone and
+// its socket name is removed: long enough to take each caller that connected
+// before, so that caller is told, and not reset.
+const backlogWindow = 50 * time.Millisecond
+
+// listenRetry is how often a host that cannot listen tries again, so it
+// serves once the user fixes the cause, without a reload. A test shortens it.
+var listenRetry = 5 * time.Second
+
 var profileID = regexp.MustCompile(`^` + proto.ProfileID + `$`)
 
 // Self is who a host is besides its profile: the browser that started it,
@@ -44,11 +53,12 @@ type Self struct {
 // the CLI who it is, client.SocketName. Where the extension cannot give the
 // id, the host listens as a stale host and answers every call with the
 // reason, because exiting would only make the extension start it again, and
-// the reason would reach only Chrome's stderr. Run removes its socket when
-// Chrome closes the pipe, and returns once every call that reached Chrome has
-// written its reply, so the process does not exit under it.
+// the reason would reach only Chrome's stderr. Where it cannot listen, it
+// logs why and tries again every listenRetry, for the same reason. Run
+// removes its socket when Chrome closes the pipe, and returns once every call
+// it accepted has written its reply, so the process does not exit under it.
 func Run(fromChrome io.Reader, toChrome io.Writer, dir string, self Self) error {
-	h := &host{toChrome: toChrome, pending: map[uint64]chan answer{}, inFlight: map[net.Conn]struct{}{}}
+	h := &host{toChrome: toChrome, pending: map[uint64]chan answer{}, left: map[uint64]struct{}{}, inFlight: map[net.Conn]struct{}{}}
 
 	readErr := make(chan error, 1)
 	readDone := make(chan struct{})
@@ -58,7 +68,7 @@ func Run(fromChrome io.Reader, toChrome io.Writer, dir string, self Self) error 
 	}()
 
 	var id proto.Identity
-	a, _ := h.ask(nil, nil, proto.Request{Cmd: proto.CmdIdentify})
+	a := h.ask(nil, proto.Request{Cmd: proto.CmdIdentify})
 	if a.gone != nil {
 		return chromeEnded(<-readErr)
 	}
@@ -76,22 +86,39 @@ func Run(fromChrome io.Reader, toChrome io.Writer, dir string, self Self) error 
 	}
 	if h.stale != "" {
 		log.Print(h.stale)
-		id.Profile = ""
+		id.Profile = client.StaleProfile(os.Getpid())
 	}
 
-	path, ln, err := listen(dir, client.SocketName(id.Profile, self.Browser, self.BrowserPID, self.Start))
+	name := client.SocketName(id.Profile, self.Browser, self.BrowserPID, self.Start)
+	path, ln, err := listen(dir, name)
 	if err != nil {
-		return err
+		for logged := ""; err != nil; path, ln, err = listen(dir, name) {
+			if err.Error() != logged {
+				logged = err.Error()
+				log.Printf("cannot listen, and tries again every %s: %v", listenRetry, err)
+			}
+			select {
+			case <-readDone:
+				return chromeEnded(<-readErr)
+			case <-time.After(listenRetry):
+			}
+		}
+		log.Printf("listening at %s", path)
 	}
+	mine, _ := os.Stat(path)
 	go func() {
 		<-readDone
-		_ = os.Remove(path)
-		_ = ln.Close()
+		// A host of a copied profile that started in the same clock tick may
+		// have renamed its own socket over this one.
+		if now, err := os.Stat(path); err == nil && os.SameFile(mine, now) {
+			_ = os.Remove(path)
+		}
+		_ = ln.SetDeadline(time.Now().Add(backlogWindow))
 	}()
 
 	for {
 		conn, err := ln.Accept()
-		if errors.Is(err, net.ErrClosed) {
+		if errors.Is(err, os.ErrDeadlineExceeded) {
 			break
 		}
 		if err != nil {
@@ -99,8 +126,13 @@ func Run(fromChrome io.Reader, toChrome io.Writer, dir string, self Self) error 
 			time.Sleep(100 * time.Millisecond)
 			continue
 		}
+		h.mu.Lock()
+		h.inFlight[conn] = struct{}{}
+		h.inFlightDone.Add(1)
+		h.mu.Unlock()
 		go h.serve(conn)
 	}
+	_ = ln.Close()
 	h.limitLastReplies()
 	h.inFlightDone.Wait()
 	return chromeEnded(<-readErr)
@@ -135,6 +167,9 @@ func chromeEnded(readErr error) error {
 // a refused connection means a dead host.
 func listen(dir, name string) (string, *net.UnixListener, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", nil, err
+	}
+	if err := client.CheckDir(dir); err != nil {
 		return "", nil, err
 	}
 	path, tmp := filepath.Join(dir, name), filepath.Join(dir, "."+name)
@@ -179,13 +214,18 @@ func browserName(exe string) string {
 }
 
 type host struct {
-	toChrome     io.Writer
-	stale        string // why the host cannot serve, or ""
-	writeMu      sync.Mutex
-	mu           sync.Mutex
-	seq          uint64
-	pending      map[uint64]chan answer
-	gone         error
+	toChrome io.Writer
+	stale    string // why the host cannot serve, or ""
+	writeMu  sync.Mutex
+	mu       sync.Mutex
+	seq      uint64
+	pending  map[uint64]chan answer
+	// left holds the seq of each call whose caller left before Chrome
+	// answered: Chrome may still send its reply.
+	left map[uint64]struct{}
+	gone error
+	// inFlight holds every connection the host accepted and has not yet
+	// closed, which Run waits for.
 	inFlight     map[net.Conn]struct{}
 	inFlightDone sync.WaitGroup
 }
@@ -212,19 +252,22 @@ func (h *host) readReplies(r io.Reader) error {
 			// The host numbers calls from 1, so a 0 is a seq that did not decode
 			// either, and no one call can be told it was the one.
 			if reply.Seq == 0 {
-				h.mu.Lock()
-				h.failPending(reply.Error)
-				h.mu.Unlock()
+				h.failUnknown(reply.Error)
 				continue
 			}
 		}
 		h.mu.Lock()
 		ch, ok := h.pending[reply.Seq]
 		delete(h.pending, reply.Seq)
+		_, left := h.left[reply.Seq]
+		delete(h.left, reply.Seq)
 		h.mu.Unlock()
-		if ok {
+		switch {
+		case ok:
 			ch <- answer{reply: reply}
-		} else {
+		case left:
+			log.Printf("reply for seq %d, whose caller left: %s", reply.Seq, reply.Error)
+		default:
 			log.Printf("reply for unknown seq %d: %s", reply.Seq, reply.Error)
 		}
 	}
@@ -242,26 +285,44 @@ func (h *host) failAll(err error) {
 	}
 }
 
-// failPending answers every pending call with msg. The caller holds h.mu.
-func (h *host) failPending(msg string) {
+// failUnknown ends the pending calls when a reply that did not decode named
+// no seq. A lone pending call, with no call whose caller left, is the one it
+// answered, and gets msg. Otherwise the reply may have been for any, and
+// Chrome may still carry each pending call out, so each ends with no reply.
+func (h *host) failUnknown(msg string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	lone := len(h.pending) == 1 && len(h.left) == 0
 	for seq, ch := range h.pending {
-		ch <- answer{reply: proto.Reply{Seq: seq, Error: msg}}
-		delete(h.pending, seq)
+		if lone {
+			ch <- answer{reply: proto.Reply{Seq: seq, Error: msg}}
+		} else {
+			ch <- answer{gone: errors.New(msg)}
+		}
 	}
+	clear(h.pending)
 }
 
-// limitLastReplies gives each call in flight lastReplyWindow to write its
-// reply. Run calls it after Chrome is gone, when no call can start any more.
+// limitLastReplies gives each connection lastReplyWindow to send its request
+// and read its reply. Run calls it after Chrome is gone, when no call can
+// start any more.
 func (h *host) limitLastReplies() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for conn := range h.inFlight {
-		_ = conn.SetWriteDeadline(time.Now().Add(lastReplyWindow))
+		_ = conn.SetDeadline(time.Now().Add(lastReplyWindow))
 	}
 }
 
+// serve answers the one request on conn, which Run put in h.inFlight.
 func (h *host) serve(conn net.Conn) {
-	defer func() { _ = conn.Close() }()
+	defer func() {
+		_ = conn.Close()
+		h.mu.Lock()
+		delete(h.inFlight, conn)
+		h.mu.Unlock()
+		h.inFlightDone.Done()
+	}()
 	var req proto.Request
 	if err := json.NewDecoder(bufio.NewReader(conn)).Decode(&req); err != nil {
 		_ = json.NewEncoder(conn).Encode(proto.Reply{Error: "bad request: " + err.Error()})
@@ -279,33 +340,26 @@ func (h *host) serve(conn net.Conn) {
 		_, _ = io.Copy(io.Discard, conn)
 		close(callerLeft)
 	}()
-	a, inFlight := h.ask(conn, callerLeft, req)
+	a := h.ask(callerLeft, req)
 	switch {
 	case a.callerLeft:
 		log.Printf("%s: seq %d: the caller left before the reply", req.Cmd, a.reply.Seq)
 	case a.gone != nil:
-		// No reply at all: only Chrome's replies reach the caller, and a
-		// connection closed without one tells it the outcome is unknown.
-		log.Printf("%s: chrome went away: %v", req.Cmd, a.gone)
+		// No reply at all: Chrome went away, or its reply did not decode and
+		// named no seq. A connection closed without a reply tells the caller
+		// that the outcome is unknown.
+		log.Printf("%s: no reply: %v", req.Cmd, a.gone)
 	default:
 		_ = json.NewEncoder(conn).Encode(a.reply)
 	}
-	if inFlight {
-		h.mu.Lock()
-		delete(h.inFlight, conn)
-		h.mu.Unlock()
-		h.inFlightDone.Done()
-	}
 }
 
-// ask relays req to Chrome and waits for its reply. It reports whether the
-// caller's conn went in flight, which Run waits for; a call made after
-// Chrome is gone does not, nor the host's own call, which has no conn. The
-// wait also ends when callerLeft closes; Chrome may still carry the request
-// out, and its late reply is logged as one for an unknown seq. callerLeft
-// frees a call only once its request is written: a call that waits in the
-// write to a Chrome that stopped reading the pipe stays held.
-func (h *host) ask(conn net.Conn, callerLeft <-chan struct{}, req proto.Request) (a answer, inFlight bool) {
+// ask relays req to Chrome and waits for its reply. The wait also ends when
+// callerLeft closes; Chrome may still carry the request out, and its late
+// reply is logged as one for an unknown seq. callerLeft frees a call only
+// once its request is written: a call that waits in the write to a Chrome
+// that stopped reading the pipe stays held.
+func (h *host) ask(callerLeft <-chan struct{}, req proto.Request) answer {
 	ch := make(chan answer, 1)
 	h.mu.Lock()
 	h.seq++
@@ -313,21 +367,16 @@ func (h *host) ask(conn net.Conn, callerLeft <-chan struct{}, req proto.Request)
 	if gone := h.gone; gone != nil {
 		// Nothing is sent, so the call can be told so.
 		h.mu.Unlock()
-		return answer{reply: proto.Reply{Seq: req.Seq, Error: "chrome went away: " + gone.Error()}}, false
+		return answer{reply: proto.Reply{Seq: req.Seq, Error: "chrome went away: " + gone.Error()}}
 	}
 	h.pending[req.Seq] = ch
-	inFlight = conn != nil
-	if inFlight {
-		h.inFlight[conn] = struct{}{}
-		h.inFlightDone.Add(1)
-	}
 	h.mu.Unlock()
 
 	if _, err := native.Encode(req); err != nil {
 		h.mu.Lock()
 		delete(h.pending, req.Seq)
 		h.mu.Unlock()
-		return answer{reply: proto.Reply{Seq: req.Seq, Error: err.Error()}}, inFlight
+		return answer{reply: proto.Reply{Seq: req.Seq, Error: err.Error()}}
 	}
 	h.writeMu.Lock()
 	err := native.Write(h.toChrome, req)
@@ -336,15 +385,16 @@ func (h *host) ask(conn net.Conn, callerLeft <-chan struct{}, req proto.Request)
 		h.mu.Lock()
 		delete(h.pending, req.Seq)
 		h.mu.Unlock()
-		return answer{gone: err}, inFlight
+		return answer{gone: err}
 	}
 	select {
-	case a = <-ch:
-		return a, inFlight
+	case a := <-ch:
+		return a
 	case <-callerLeft:
 		h.mu.Lock()
 		delete(h.pending, req.Seq)
+		h.left[req.Seq] = struct{}{}
 		h.mu.Unlock()
-		return answer{reply: proto.Reply{Seq: req.Seq}, callerLeft: true}, inFlight
+		return answer{reply: proto.Reply{Seq: req.Seq}, callerLeft: true}
 	}
 }

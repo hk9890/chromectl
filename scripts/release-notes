@@ -1,7 +1,7 @@
 #!/bin/sh
 # Prints the CHANGELOG.md section for one version, for use as release notes.
-# Exits 1 when the section is missing, so a release without an entry fails
-# before it publishes.
+# Exits 1 when the section is missing, or a code block in it never closes, so
+# a release without a sound entry fails before it publishes.
 #
 # GitHub shows a release text with a line break at each newline, so each
 # paragraph and each list item goes out as one line. These stay as they are: a
@@ -16,19 +16,34 @@ version="${1:?usage: scripts/release-notes vX.Y.Z}"
 notes=$(awk -v h="## $version" '
 	function flush() { if (text != "") print text; text = ""; item = 0 }
 	function keep() { flush(); print }
-	# fence returns the fence character of a line that opens a code block.
-	function fence(line,    c) {
+	# run returns the run of the first character that starts line.
+	function run(line,    n) {
+		if (line == "") return ""
+		n = 1
+		while (substr(line, n + 1, 1) == substr(line, 1, 1)) n++
+		return substr(line, 1, n)
+	}
+	# fence returns the fence of a line that opens a code block: its run of
+	# backticks or tildes.
+	function fence(line,    r) {
 		if (line !~ /^[ \t]*(```|~~~)/) return ""
 		sub(/^[ \t]*/, "", line)
-		c = substr(line, 1, 1)
-		sub(/^[`~]+/, "", line)
+		r = run(line)
 		# A backtick after the run makes it a code span, not a fence.
-		return (c == "`" && index(line, "`")) ? "" : c
+		return (r ~ /^`/ && index(substr(line, length(r) + 1), "`")) ? "" : r
+	}
+	# closes reports whether line closes the block that fence code opened: a
+	# run of the same character, at least as long, and nothing else.
+	function closes(line,    r) {
+		sub(/^[ \t]*/, "", line)
+		sub(/[ \t]*$/, "", line)
+		r = run(line)
+		return r == line && substr(r, 1, 1) == substr(code, 1, 1) && length(r) >= length(code)
 	}
 	!p { if ($0 == h) p = 1; next }
 	code {
 		print
-		if ($0 ~ ("^[ \t]*" code code code "+[ \t]*$")) code = ""
+		if (closes($0)) code = ""
 		next
 	}
 	/^## / { exit }
@@ -46,7 +61,10 @@ notes=$(awk -v h="## $version" '
 	text ~ /(  |\\)$/ { flush() }
 	text == "" { text = $0; next }
 	{ sub(/^[ \t]+/, ""); text = text " " $0 }
-	END { flush() }
+	END {
+		flush()
+		if (code != "") { print "a code block in the section never closes" > "/dev/stderr"; exit 1 }
+	}
 ' CHANGELOG.md)
 if [ -z "$notes" ]; then
 	echo "CHANGELOG.md has no section '## $version'" >&2

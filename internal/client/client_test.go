@@ -62,7 +62,7 @@ func deadSocket(t *testing.T, dir, name string) string {
 
 func TestHostsReadsEachSocketName(t *testing.T) {
 	dir := socketDir(t)
-	listen(t, dir, SocketName("0123abcd", "chrome", 10, 100), SocketName("", "brave", 20, 200))
+	listen(t, dir, SocketName("0123abcd", "chrome", 10, 100), SocketName(StaleProfile(7), "brave", 20, 200))
 	touch(t, dir,
 		".0123abcd.chrome.10.300.sock", // a host not yet listening
 		"chromectl.sock",               // the single socket of earlier releases
@@ -74,7 +74,7 @@ func TestHostsReadsEachSocketName(t *testing.T) {
 	}
 	want := []Host{
 		{Profile: "0123abcd", Browser: "chrome", BrowserPID: 10, Start: 100, Path: filepath.Join(dir, "0123abcd.chrome.10.100.sock")},
-		{Browser: "brave", BrowserPID: 20, Start: 200, Path: filepath.Join(dir, "stale.brave.20.200.sock")},
+		{Browser: "brave", BrowserPID: 20, Start: 200, Path: filepath.Join(dir, "stale-7.brave.20.200.sock")},
 	}
 	if fmt.Sprint(hosts) != fmt.Sprint(want) {
 		t.Fatalf("Hosts =\n%+v\nwant\n%+v", hosts, want)
@@ -128,6 +128,39 @@ func TestHostsWithoutTheDirectoryIsNone(t *testing.T) {
 	hosts, err := Hosts(filepath.Join(socketDir(t), "absent"))
 	if err != nil || len(hosts) != 0 {
 		t.Fatalf("Hosts = %+v, %v", hosts, err)
+	}
+}
+
+// Two stale hosts of one browser that start in the same clock tick keep
+// apart by the host's own pid.
+func TestHostsKeepsEveryStaleHost(t *testing.T) {
+	dir := socketDir(t)
+	listen(t, dir, SocketName(StaleProfile(7), "chrome", 10, 100), SocketName(StaleProfile(8), "chrome", 10, 100))
+	if hosts, _ := Hosts(dir); len(hosts) != 2 || hosts[0].Path == hosts[1].Path {
+		t.Fatalf("Hosts = %+v", hosts)
+	}
+}
+
+// A stale host that the binary of an earlier release started is still
+// found, so the CLI can say to reload the extension.
+func TestHostsReadsAStaleNameOfAnEarlierRelease(t *testing.T) {
+	dir := socketDir(t)
+	listen(t, dir, "stale.chrome.10.100.sock")
+	hosts, err := Hosts(dir)
+	if err != nil || len(hosts) != 1 || hosts[0].Profile != "" || hosts[0].BrowserPID != 10 || hosts[0].Start != 100 {
+		t.Fatalf("Hosts = %+v, %v", hosts, err)
+	}
+}
+
+// Another user who can write to the directory could place or replace a
+// host's socket, so the CLI does not trust it.
+func TestHostsRefusesADirectoryOthersCanUse(t *testing.T) {
+	dir := socketDir(t)
+	if err := os.Chmod(dir, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if hosts, err := Hosts(dir); err == nil {
+		t.Fatalf("Hosts = %+v, want an error", hosts)
 	}
 }
 
