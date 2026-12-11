@@ -103,7 +103,9 @@ func StaleProfile(hostPID int) string {
 	return fmt.Sprintf("stale-%d", hostPID)
 }
 
-var socketName = regexp.MustCompile(`^(` + proto.ProfileID + `|stale-[0-9]+)\.([^.]+)\.([0-9]+)\.([0-9]+)\.sock$`)
+// socketName also takes the bare "stale" of a host from an earlier release,
+// which runs until the user reloads the extension after an upgrade.
+var socketName = regexp.MustCompile(`^(` + proto.ProfileID + `|stale(?:-[0-9]+)?)\.([^.]+)\.([0-9]+)\.([0-9]+)\.sock$`)
 
 // CheckDir fails unless dir belongs to this user and no one else can use it,
 // so no other user can put a host's socket in it or replace one.
@@ -169,7 +171,7 @@ func parseHosts(dir string) ([]Host, error) {
 			continue
 		}
 		h := Host{Browser: m[2], Path: filepath.Join(dir, e.Name())}
-		if !strings.HasPrefix(m[1], "stale-") {
+		if !strings.HasPrefix(m[1], "stale") {
 			h.Profile = m[1]
 		}
 		h.BrowserPID, _ = strconv.Atoi(m[3])

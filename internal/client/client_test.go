@@ -141,6 +141,17 @@ func TestHostsKeepsEveryStaleHost(t *testing.T) {
 	}
 }
 
+// A stale host that the binary of an earlier release started is still
+// found, so the CLI can say to reload the extension.
+func TestHostsReadsAStaleNameOfAnEarlierRelease(t *testing.T) {
+	dir := socketDir(t)
+	listen(t, dir, "stale.chrome.10.100.sock")
+	hosts, err := Hosts(dir)
+	if err != nil || len(hosts) != 1 || hosts[0].Profile != "" || hosts[0].BrowserPID != 10 || hosts[0].Start != 100 {
+		t.Fatalf("Hosts = %+v, %v", hosts, err)
+	}
+}
+
 // Another user who can write to the directory could place or replace a
 // host's socket, so the CLI does not trust it.
 func TestHostsRefusesADirectoryOthersCanUse(t *testing.T) {
