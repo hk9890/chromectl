@@ -29,6 +29,15 @@ import (
 // gone, so a caller that never reads cannot keep the host alive.
 const lastReplyWindow = time.Second
 
+// backlogWindow is how long the host keeps accepting once Chrome is gone and
+// its socket name is removed: long enough to take each caller that connected
+// before, so that caller is told, and not reset.
+const backlogWindow = 50 * time.Millisecond
+
+// listenRetry is how often a host that cannot listen tries again, so it
+// serves once the user fixes the cause, without a reload. A test shortens it.
+var listenRetry = 5 * time.Second
+
 var profileID = regexp.MustCompile(`^` + proto.ProfileID + `$`)
 
 // Self is who a host is besides its profile: the browser that started it,
@@ -45,11 +54,11 @@ type Self struct {
 // id, the host listens as a stale host and answers every call with the
 // reason, because exiting would only make the extension start it again, and
 // the reason would reach only Chrome's stderr. Where it cannot listen, it
-// logs why and waits for Chrome to close the pipe, for the same reason. Run
+// logs why and tries again every listenRetry, for the same reason. Run
 // removes its socket when Chrome closes the pipe, and returns once every call
 // it accepted has written its reply, so the process does not exit under it.
 func Run(fromChrome io.Reader, toChrome io.Writer, dir string, self Self) error {
-	h := &host{toChrome: toChrome, pending: map[uint64]chan answer{}, inFlight: map[net.Conn]struct{}{}}
+	h := &host{toChrome: toChrome, pending: map[uint64]chan answer{}, left: map[uint64]struct{}{}, inFlight: map[net.Conn]struct{}{}}
 
 	readErr := make(chan error, 1)
 	readDone := make(chan struct{})
@@ -80,21 +89,36 @@ func Run(fromChrome io.Reader, toChrome io.Writer, dir string, self Self) error 
 		id.Profile = client.StaleProfile(os.Getpid())
 	}
 
-	path, ln, err := listen(dir, client.SocketName(id.Profile, self.Browser, self.BrowserPID, self.Start))
+	name := client.SocketName(id.Profile, self.Browser, self.BrowserPID, self.Start)
+	path, ln, err := listen(dir, name)
 	if err != nil {
-		log.Printf("no call can reach this host until Chrome closes the pipe: %v", err)
-		<-readDone
-		return nil
+		for logged := ""; err != nil; path, ln, err = listen(dir, name) {
+			if err.Error() != logged {
+				logged = err.Error()
+				log.Printf("cannot listen, and tries again every %s: %v", listenRetry, err)
+			}
+			select {
+			case <-readDone:
+				return chromeEnded(<-readErr)
+			case <-time.After(listenRetry):
+			}
+		}
+		log.Printf("listening at %s", path)
 	}
+	mine, _ := os.Stat(path)
 	go func() {
 		<-readDone
-		_ = os.Remove(path)
-		_ = ln.Close()
+		// A host of a copied profile that started in the same clock tick may
+		// have renamed its own socket over this one.
+		if now, err := os.Stat(path); err == nil && os.SameFile(mine, now) {
+			_ = os.Remove(path)
+		}
+		_ = ln.SetDeadline(time.Now().Add(backlogWindow))
 	}()
 
 	for {
 		conn, err := ln.Accept()
-		if errors.Is(err, net.ErrClosed) {
+		if errors.Is(err, os.ErrDeadlineExceeded) {
 			break
 		}
 		if err != nil {
@@ -108,6 +132,7 @@ func Run(fromChrome io.Reader, toChrome io.Writer, dir string, self Self) error 
 		h.mu.Unlock()
 		go h.serve(conn)
 	}
+	_ = ln.Close()
 	h.limitLastReplies()
 	h.inFlightDone.Wait()
 	return chromeEnded(<-readErr)
@@ -195,7 +220,10 @@ type host struct {
 	mu       sync.Mutex
 	seq      uint64
 	pending  map[uint64]chan answer
-	gone     error
+	// left holds the seq of each call whose caller left before Chrome
+	// answered: Chrome may still send its reply.
+	left map[uint64]struct{}
+	gone error
 	// inFlight holds every connection the host accepted and has not yet
 	// closed, which Run waits for.
 	inFlight     map[net.Conn]struct{}
@@ -231,10 +259,15 @@ func (h *host) readReplies(r io.Reader) error {
 		h.mu.Lock()
 		ch, ok := h.pending[reply.Seq]
 		delete(h.pending, reply.Seq)
+		_, left := h.left[reply.Seq]
+		delete(h.left, reply.Seq)
 		h.mu.Unlock()
-		if ok {
+		switch {
+		case ok:
 			ch <- answer{reply: reply}
-		} else {
+		case left:
+			log.Printf("reply for seq %d, whose caller left: %s", reply.Seq, reply.Error)
+		default:
 			log.Printf("reply for unknown seq %d: %s", reply.Seq, reply.Error)
 		}
 	}
@@ -253,14 +286,15 @@ func (h *host) failAll(err error) {
 }
 
 // failUnknown ends the pending calls when a reply that did not decode named
-// no seq. A lone pending call is the one it answered, and gets msg. Of
-// several, the reply may have been for any, and Chrome may still carry each
-// of them out, so each ends with no reply.
+// no seq. A lone pending call, with no call whose caller left, is the one it
+// answered, and gets msg. Otherwise the reply may have been for any, and
+// Chrome may still carry each pending call out, so each ends with no reply.
 func (h *host) failUnknown(msg string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	lone := len(h.pending) == 1 && len(h.left) == 0
 	for seq, ch := range h.pending {
-		if len(h.pending) == 1 {
+		if lone {
 			ch <- answer{reply: proto.Reply{Seq: seq, Error: msg}}
 		} else {
 			ch <- answer{gone: errors.New(msg)}
@@ -359,6 +393,7 @@ func (h *host) ask(callerLeft <-chan struct{}, req proto.Request) answer {
 	case <-callerLeft:
 		h.mu.Lock()
 		delete(h.pending, req.Seq)
+		h.left[req.Seq] = struct{}{}
 		h.mu.Unlock()
 		return answer{reply: proto.Reply{Seq: req.Seq}, callerLeft: true}
 	}

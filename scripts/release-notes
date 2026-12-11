@@ -1,7 +1,7 @@
 #!/bin/sh
 # Prints the CHANGELOG.md section for one version, for use as release notes.
-# Exits 1 when the section is missing, so a release without an entry fails
-# before it publishes.
+# Exits 1 when the section is missing, or a code block in it never closes, so
+# a release without a sound entry fails before it publishes.
 #
 # GitHub shows a release text with a line break at each newline, so each
 # paragraph and each list item goes out as one line. These stay as they are: a

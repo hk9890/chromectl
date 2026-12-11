@@ -127,7 +127,11 @@ func hosts() ([]client.Host, error) {
 	if err != nil {
 		return nil, noHostError{err.Error()}
 	}
-	return client.Hosts(dir)
+	hs, err := client.Hosts(dir)
+	if err != nil {
+		return nil, noHostError{err.Error()}
+	}
+	return hs, nil
 }
 
 // hostFor returns the host of profile, or the error that says why there is
@@ -581,7 +585,8 @@ func onlyProfile(hs []client.Host, cmd string) (string, error) {
 	}
 	var windows, windowless []string
 	for _, a := range answers {
-		i := slices.IndexFunc(a.result, func(t proto.Tab) bool { return t.WindowType == "normal" })
+		// An extension older than windowType sends none.
+		i := slices.IndexFunc(a.result, func(t proto.Tab) bool { return t.WindowType == "normal" || t.WindowType == "" })
 		if i >= 0 {
 			windows = append(windows, fmt.Sprintf("%s (%s)", composite(a.host.Profile, a.result[i].Window), a.host.Browser))
 		} else {

@@ -486,6 +486,54 @@ func TestAHostThatCannotListenWaitsForChrome(t *testing.T) {
 	}
 }
 
+// Once the user fixes the cause, the host listens without a reload.
+func TestAHostThatCannotListenTriesAgain(t *testing.T) {
+	defer hostd.SetListenRetry(10 * time.Millisecond)()
+	dir := socketDir(t)
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		_ = os.Chmod(dir, 0o700)
+	}()
+	socket, done := fakeExtensionIn(t, dir, 1, func(proto.Request) proto.Reply { return proto.Reply{} })
+	defer done()
+	if err := client.Call(socket, proto.Request{Cmd: "list"}, nil); err != nil {
+		t.Fatalf("Call = %v", err)
+	}
+}
+
+// A call whose caller left may still get Chrome's reply, so a reply whose seq
+// does not decode may be that one: the one call still pending gets no reply.
+func TestABadReplyAfterACallerLeftGivesNoReply(t *testing.T) {
+	asked := make(chan struct{}, 2)
+	socket, done := rawExtensionIn(t, socketDir(t), 1, identifying(profile, func(_ json.RawMessage, req proto.Request, toHost io.Writer) error {
+		asked <- struct{}{}
+		if req.Tab == 2 {
+			return native.Write(toHost, map[string]any{"seq": "x", "result": 1})
+		}
+		return nil
+	}))
+	defer done()
+
+	conn, err := net.Dial("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.NewEncoder(conn).Encode(proto.Request{Cmd: "close", Tab: 1}); err != nil {
+		t.Fatal(err)
+	}
+	<-asked
+	_ = conn.Close()
+	time.Sleep(50 * time.Millisecond)
+
+	var noReply *client.NoReplyError
+	if err := client.Call(socket, proto.Request{Cmd: "close", Tab: 2}, nil); !errors.As(err, &noReply) {
+		t.Fatalf("err = %v, want a NoReplyError", err)
+	}
+}
+
 // A caller that never reads its reply cannot keep the host alive once
 // Chrome is gone.
 func TestACallerThatDoesNotReadCannotHoldTheHost(t *testing.T) {

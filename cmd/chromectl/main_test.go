@@ -414,6 +414,17 @@ func TestOpenWithOneProfileNeedsNoWindow(t *testing.T) {
 	}
 }
 
+// No host can listen in a socket directory others can use, so it is no host.
+func TestASocketDirOthersCanUseIsNoHost(t *testing.T) {
+	sockets := runtimeDir(t)
+	if err := os.Mkdir(sockets, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := tabList(io.Discard, nil); exitCode(err) != 5 {
+		t.Fatalf("err = %v, exit %d", err, exitCode(err))
+	}
+}
+
 // An empty url would open a New Tab page and hide the caller's bug.
 func TestOpenNeedsAURL(t *testing.T) {
 	runtimeDir(t)

@@ -93,9 +93,9 @@ func main() {
 	case "-h", "--help", "help":
 		fmt.Print(usage)
 	case "":
-		err = badUsage("needs a command\n%s", usage)
+		err = badUsage("needs a command\n%s", strings.TrimSuffix(usage, "\n"))
 	default:
-		err = badUsage("unknown command %q\n%s", cmd, usage)
+		err = badUsage("unknown command %q\n%s", cmd, strings.TrimSuffix(usage, "\n"))
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "chromectl:", err)
