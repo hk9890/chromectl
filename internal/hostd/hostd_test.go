@@ -188,7 +188,7 @@ func TestAnExtensionWithoutIdentifyGetsAStaleHost(t *testing.T) {
 	})
 	defer done()
 
-	if !strings.HasPrefix(filepath.Base(socket), "stale.chrome.") {
+	if !strings.HasPrefix(filepath.Base(socket), client.StaleProfile(os.Getpid())+".chrome.") {
 		t.Fatalf("socket = %s", socket)
 	}
 	var stale client.StaleError
@@ -384,8 +384,8 @@ func TestABadReplyFailsOnlyItsCall(t *testing.T) {
 	}))
 	defer done()
 
-	// Tab 1's reply names its seq; tab 2's seq does not decode, so the host
-	// cannot tell which call it answers and fails every pending one.
+	// Tab 1's reply names its seq; tab 2's seq does not decode, but its call
+	// is the only one pending, so it must be the one the reply answers.
 	for _, tab := range []int{1, 2} {
 		err := client.Call(socket, proto.Request{Cmd: "activate", Tab: tab}, nil)
 		if err == nil || !strings.HasPrefix(err.Error(), "bad reply from the extension: ") {
@@ -394,6 +394,95 @@ func TestABadReplyFailsOnlyItsCall(t *testing.T) {
 	}
 	if err := client.Call(socket, proto.Request{Cmd: "activate", Tab: 3}, nil); err != nil {
 		t.Fatalf("the next call gave %v", err)
+	}
+}
+
+// A reply whose seq does not decode, while several calls are pending, may
+// answer any of them, and Chrome may still carry each out: every one ends
+// with no reply.
+func TestABadReplyAmongSeveralCallsGivesNoReply(t *testing.T) {
+	asked := make(chan uint64, 2)
+	socket, done := rawExtensionIn(t, socketDir(t), 1, identifying(profile, func(_ json.RawMessage, req proto.Request, toHost io.Writer) error {
+		asked <- req.Seq
+		if len(asked) < 2 {
+			return nil
+		}
+		return native.Write(toHost, map[string]any{"seq": "x", "result": 1})
+	}))
+	defer done()
+
+	errs := make(chan error, 2)
+	for tab := range 2 {
+		go func() { errs <- client.Call(socket, proto.Request{Cmd: "close", Tab: tab + 1}, nil) }()
+	}
+	for range 2 {
+		var noReply *client.NoReplyError
+		if err := <-errs; !errors.As(err, &noReply) {
+			t.Errorf("err = %v, want a NoReplyError", err)
+		}
+	}
+}
+
+// A caller that connects just as Chrome goes away still gets its reply: Run
+// waits for every connection it accepted, not only those that reached
+// Chrome. Nothing reached Chrome, so the reply says so.
+func TestACallerThatConnectsAsChromeGoesAwayIsTold(t *testing.T) {
+	socket, done := fakeExtension(t, func(proto.Request) proto.Reply { return proto.Reply{} })
+	conn, err := net.Dial("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	exited := make(chan struct{})
+	go func() { done(); close(exited) }()
+	time.Sleep(100 * time.Millisecond)
+	select {
+	case <-exited:
+		t.Fatal("Run returned before the caller it accepted had its reply")
+	default:
+	}
+	if err := json.NewEncoder(conn).Encode(proto.Request{Cmd: "close", Tab: 1}); err != nil {
+		t.Fatal(err)
+	}
+	var reply proto.Reply
+	if err := json.NewDecoder(conn).Decode(&reply); err != nil || !strings.HasPrefix(reply.Error, "chrome went away") {
+		t.Fatalf("reply = %+v, %v", reply, err)
+	}
+	<-exited
+}
+
+// A host that cannot listen stays up until Chrome closes the pipe: exiting
+// would only make the extension start it again every two seconds.
+func TestAHostThatCannotListenWaitsForChrome(t *testing.T) {
+	dir := socketDir(t)
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	toHost, fromExt := io.Pipe()
+	fromHost, toExt := io.Pipe()
+	go func() {
+		var req proto.Request
+		if native.Read(fromHost, &req) == nil {
+			_ = native.Write(fromExt, map[string]any{"seq": req.Seq, "result": proto.Identity{Profile: profile}})
+		}
+		_, _ = io.Copy(io.Discard, fromHost)
+	}()
+	ran := make(chan error, 1)
+	go func() {
+		ran <- hostd.Run(toHost, toExt, dir, hostd.Self{Browser: "chrome", BrowserPID: 1, Start: starts.Add(1)})
+	}()
+	select {
+	case err := <-ran:
+		t.Fatalf("Run returned %v while Chrome kept the pipe open", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	_ = fromExt.Close()
+	_ = toExt.Close()
+	if err := <-ran; err != nil {
+		t.Fatalf("Run returned %v after Chrome closed the pipe", err)
+	}
+	if n := len(sockets(dir)); n != 0 {
+		t.Fatalf("%d sockets in a directory others can use", n)
 	}
 }
 

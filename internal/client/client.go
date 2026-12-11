@@ -93,13 +93,30 @@ type Host struct {
 // SocketName is the name a host listens at. The CLI reads every field back
 // from it, so a host is known without a call.
 func SocketName(profile, browser string, browserPID int, start int64) string {
-	if profile == "" {
-		profile = "stale"
-	}
 	return fmt.Sprintf("%s.%s.%d.%d.sock", profile, browser, browserPID, start)
 }
 
-var socketName = regexp.MustCompile(`^(` + proto.ProfileID + `|stale)\.([^.]+)\.([0-9]+)\.([0-9]+)\.sock$`)
+// StaleProfile stands in for the profile in the socket name of a host whose
+// extension gave none. Two such hosts of one browser can start in the same
+// clock tick, so the host's own pid keeps their names apart.
+func StaleProfile(hostPID int) string {
+	return fmt.Sprintf("stale-%d", hostPID)
+}
+
+var socketName = regexp.MustCompile(`^(` + proto.ProfileID + `|stale-[0-9]+)\.([^.]+)\.([0-9]+)\.([0-9]+)\.sock$`)
+
+// CheckDir fails unless dir belongs to this user and no one else can use it,
+// so no other user can put a host's socket in it or replace one.
+func CheckDir(dir string) error {
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() || info.Sys().(*syscall.Stat_t).Uid != uint32(os.Getuid()) || info.Mode().Perm()&0o077 != 0 {
+		return fmt.Errorf("%s is not a directory that only this user can use", dir)
+	}
+	return nil
+}
 
 // Hosts lists the hosts in dir. It first removes every socket whose host is
 // dead, so a socket a killed host left cannot pass for a reload or a copied
@@ -134,10 +151,14 @@ func dead(path string) bool {
 }
 
 func parseHosts(dir string) ([]Host, error) {
-	entries, err := os.ReadDir(dir)
+	err := CheckDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +169,7 @@ func parseHosts(dir string) ([]Host, error) {
 			continue
 		}
 		h := Host{Browser: m[2], Path: filepath.Join(dir, e.Name())}
-		if m[1] != "stale" {
+		if !strings.HasPrefix(m[1], "stale-") {
 			h.Profile = m[1]
 		}
 		h.BrowserPID, _ = strconv.Atoi(m[3])

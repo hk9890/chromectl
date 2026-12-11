@@ -34,7 +34,11 @@ run = "./bin/chromectl install"
 [tasks.drive]
 description = "Run ./bin/chromectl as Chrome starts it, against a scripted fake Chrome and exercise the CLI; no display needed"
 depends = ["build"]
-run = 'python3 scripts/fakechrome.py "$(mktemp -d)"'
+run = """
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+python3 scripts/fakechrome.py "$dir"
+"""
 
 # ---- format / vet / lint / tidy --------------------------------------------
 

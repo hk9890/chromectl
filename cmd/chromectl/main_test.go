@@ -414,16 +414,26 @@ func TestOpenWithOneProfileNeedsNoWindow(t *testing.T) {
 	}
 }
 
+// An empty url would open a New Tab page and hide the caller's bug.
+func TestOpenNeedsAURL(t *testing.T) {
+	runtimeDir(t)
+	if err := tabOpen(io.Discard, []string{""}); exitCode(err) != 2 {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 func TestOpenWithSeveralProfilesNeedsAWindow(t *testing.T) {
 	runtimeDir(t)
 	got := make(chan proto.Request, 1)
-	startHost(t, "aaaa0001", "chrome", 1, []proto.Tab{{ID: 4, Window: 1}}, nil)
-	startHost(t, "bbbb0002", "brave", 2, []proto.Tab{{ID: 5, Window: 3}}, got)
-
+	// A popup or app window cannot take the new tab, so the hint skips it.
+	startHost(t, "aaaa0001", "chrome", 1, []proto.Tab{{ID: 6, Window: 2, WindowType: "app"}, {ID: 4, Window: 1, WindowType: "normal"}}, nil)
+	startHost(t, "bbbb0002", "brave", 2, []proto.Tab{{ID: 5, Window: 3, WindowType: "normal"}}, got)
 	startHost(t, "cccc0003", "chrome", 1, nil, nil)
+	startHost(t, "dddd0004", "chrome", 1, []proto.Tab{{ID: 7, Window: 4, WindowType: "popup"}}, nil)
+
 	err := tabOpen(io.Discard, []string{"https://example.com"})
 	want := "several Chrome profiles run, so tab open needs a window id, one of aaaa0001:1 (chrome), bbbb0002:3 (brave)" +
-		"; without a window, and so out of reach of tab open: cccc0003 (chrome)"
+		"; without a normal window, and so out of reach of tab open: cccc0003 (chrome), dddd0004 (chrome)"
 	if err == nil || err.Error() != want {
 		t.Fatalf("err = %v", err)
 	}

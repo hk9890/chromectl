@@ -65,11 +65,11 @@ extension older than chromectl (install, then reload it).
 `
 
 func main() {
-	if len(os.Args) < 2 {
-		fmt.Fprint(os.Stderr, usage)
-		os.Exit(2)
+	var cmd string
+	var args []string
+	if len(os.Args) > 1 {
+		cmd, args = os.Args[1], os.Args[2:]
 	}
-	cmd, args := os.Args[1], os.Args[2:]
 	// Chrome starts the native host as `chromectl <origin> --parent-window=0`;
 	// the manifest names a binary and cannot add a `host` argument.
 	if strings.HasPrefix(cmd, "chrome-extension://") {
@@ -92,9 +92,10 @@ func main() {
 		fmt.Println("chromectl", build.Line())
 	case "-h", "--help", "help":
 		fmt.Print(usage)
+	case "":
+		err = badUsage("needs a command\n%s", usage)
 	default:
-		fmt.Fprintf(os.Stderr, "chromectl: unknown command %q\n%s", cmd, usage)
-		os.Exit(2)
+		err = badUsage("unknown command %q\n%s", cmd, usage)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "chromectl:", err)
@@ -157,18 +158,22 @@ func group(args []string) error {
 }
 
 // host runs the native messaging host for the browser that started it, its
-// parent.
+// parent. Where it cannot start, it logs why and waits for Chrome to close the
+// pipe, because exiting would only make the extension start it again every
+// two seconds.
 func host() error {
 	log.SetPrefix("chromectl host: ")
 	// Without this, a write to Chrome's closed stdout kills the process
 	// before Run can tell its callers that Chrome went away.
 	signal.Ignore(syscall.SIGPIPE)
 	dir, err := client.SocketDir()
-	if err != nil {
-		return err
+	var start int64
+	if err == nil {
+		start, err = hostd.StartTime()
 	}
-	start, err := hostd.StartTime()
 	if err != nil {
+		log.Printf("no call can reach this host until Chrome closes the pipe: %v", err)
+		_, err = io.Copy(io.Discard, os.Stdin)
 		return err
 	}
 	browser := os.Getppid()
