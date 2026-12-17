@@ -30,3 +30,10 @@ Each rule is a condition to check on the diff, with the correct form.
   in the order to check them: Chrome is not running, the extension is not loaded,
   `chromectl install` was not run. Flag a message that drops a cause or changes
   the order.
+- **Doc text**: a new, changed or moved Markdown file meets
+  [DOCUMENTING.md](DOCUMENTING.md) and the standard it names; its delta wins.
+  Call the Skill tool with `instruction-writing:writing-project-docs` and an
+  argument that says the review only reads its standard, even where it loaded
+  earlier in this session. Apply every rule of the files it names as its
+  standard to the lines the change wrote and to the name and place of each doc
+  it creates or moves.

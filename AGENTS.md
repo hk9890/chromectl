@@ -83,6 +83,5 @@ commands and how an issue body is written; the store is central
 
 ### Writing project docs
 
-**MUST read [docs/DOCUMENTING.md](docs/DOCUMENTING.md) AND invoke the
-`instruction-writing:writing-project-docs` skill before creating or editing ANY
-Markdown file.** Some gaps in the doc set are deliberate.
+**MUST read [docs/DOCUMENTING.md](docs/DOCUMENTING.md) before creating or
+editing ANY Markdown file.** Some gaps in the doc set are deliberate.
